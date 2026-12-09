@@ -786,12 +786,18 @@ export default function SiswaPage() {
           if (matchedSubject) {
             mapelIdToUse = matchedSubject.id;
           } else {
+            // Jenjang mapel baru diambil dari jenjang KELAS siswa (tabel siswa
+            // tidak punya kolom jenjang). Fallback "SD" disamakan dengan filter
+            // daftar mapel di bawah agar mapel baru selalu muncul di dropdown.
+            const studentClassJenjang =
+              classes.find(c => c.id === selectedStudent.kelas_id)?.jenjang || "SD";
+
             const { data: newSubject, error: createSubErr } = await supabase
               .from("mata_pelajaran")
               .insert({
                 nama_mapel: row.nama_mapel.trim(),
                 kategori: row.kategori || "Wajib",
-                jenjang: selectedStudent.jenjang || "SD"
+                jenjang: studentClassJenjang
               })
               .select()
               .single();
