@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { TrendingUp, ShieldAlert, Loader2 } from "lucide-react";
+import { SCHOOL_PROFILE } from "@/lib/school-profile";
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
@@ -38,7 +39,7 @@ export default function LoginPage() {
 
         {/* Branding header */}
         <div className="flex flex-col items-center text-center space-y-2">
-          <img src="/Logo.svg" alt="Raporku Logo" className="w-16 h-16 object-contain" />
+          <img src={SCHOOL_PROFILE.logoPath} alt="Raporku Logo" className="w-16 h-16 object-contain rounded-lg" />
           <h1 className="text-2xl font-black text-strong-blue tracking-wide mt-3">Raporku</h1>
           <p className="text-xs text-zinc-500 max-w-[280px] font-bold">
             Sistem e-rapor dashboard interaktif

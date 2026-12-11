@@ -15,6 +15,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { SCHOOL_PROFILE } from "@/lib/school-profile";
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -59,7 +60,7 @@ export default function Sidebar() {
       {/* Brand Header */}
       <div className={`p-4 border-b border-white/10 flex ${isCollapsed ? "flex-col justify-center" : "flex-row justify-between"} items-center gap-3`}>
         <div className="flex items-center gap-3 min-w-0">
-          <img src="/Logo.svg" alt="Raporku Logo" className="w-8 h-8 object-contain shrink-0" />
+          <img src={SCHOOL_PROFILE.logoPath} alt="Raporku Logo" className="w-8 h-8 object-contain shrink-0 rounded-md" />
           {!isCollapsed && (
             <div className="truncate">
               <h1 className="font-extrabold text-lg text-white tracking-wide leading-none">Raporku</h1>
