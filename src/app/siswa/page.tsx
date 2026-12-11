@@ -2124,19 +2124,47 @@ export default function SiswaPage() {
                     <div className="space-y-4">
                       {/* Academic Section */}
                       <div className="space-y-4 bg-zinc-50/50 p-4 rounded-xl border border-zinc-100">
-                        <div className="border-b border-zinc-200 pb-2 flex justify-between items-center">
-                          <h4 className="font-bold text-strong-blue text-xs flex items-center gap-2">
-                            <FileSpreadsheet size={14} /> Nilai Akademik
-                          </h4>
+                        <div className="border-b border-zinc-200 pb-2 flex justify-between items-center gap-3">
+                          <div className="min-w-0">
+                            <h4 className="font-bold text-strong-blue text-xs flex items-center gap-2">
+                              <FileSpreadsheet size={14} /> Nilai Akademik
+                            </h4>
+                            <p className="text-[10px] text-zinc-400 font-medium mt-1 flex items-center gap-1">
+                              <span className="inline-flex items-center rounded bg-zinc-100 border border-zinc-200 px-1 py-0.5 font-mono text-[9px] text-zinc-500">Enter</span>
+                              <span className="inline-flex items-center rounded bg-zinc-100 border border-zinc-200 px-1 py-0.5 font-mono text-[9px] text-zinc-500">↓</span>
+                              pindah baris, dan
+                              <span className="inline-flex items-center rounded bg-zinc-100 border border-zinc-200 px-1 py-0.5 font-mono text-[9px] text-zinc-500">↑</span>
+                              kembali
+                            </p>
+                          </div>
                           <button
                             type="button"
                             onClick={() => setShowImportExcelModal(true)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[10px] transition-colors cursor-pointer shadow-xs uppercase tracking-wider"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[10px] transition-colors cursor-pointer shadow-xs uppercase tracking-wider shrink-0 active:scale-95"
                           >
                             <Upload size={12} /> Impor Excel
                           </button>
                         </div>
                         
+                        {(!academicGrades.rows || academicGrades.rows.length === 0) ? (
+                          <div className="flex flex-col items-center justify-center text-center gap-3 py-10 px-6 bg-white border border-dashed border-zinc-300 rounded-xl">
+                            <div className="p-3 bg-strong-blue/10 text-strong-blue rounded-full">
+                              <FileSpreadsheet size={22} />
+                            </div>
+                            <div className="space-y-1">
+                              <h5 className="font-bold text-zinc-800 text-sm">Belum ada nilai akademik</h5>
+                              <p className="text-xs text-zinc-500 font-medium max-w-xs">Tambahkan baris untuk mulai menginput nilai, atau impor massal dari file Excel.</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={addAcademicRow}
+                              className="flex items-center gap-1.5 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white font-bold rounded-lg text-xs transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95"
+                            >
+                              <Plus size={14} /> Tambah Baris Pertama
+                            </button>
+                          </div>
+                        ) : (
+                        <>
                         <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white shadow-xs">
                           <table className="w-full text-left text-xs text-zinc-600">
                             <thead className="bg-zinc-100 text-zinc-700 font-bold border-b border-zinc-200 sticky top-0 z-10 shadow-xs">
@@ -2286,7 +2314,7 @@ export default function SiswaPage() {
                                       <button
                                         type="button"
                                         onClick={() => removeAcademicRow(idx)}
-                                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
+                                        className="p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
                                         title="Hapus Baris"
                                       >
                                         <Trash2 size={14} />
@@ -2295,13 +2323,6 @@ export default function SiswaPage() {
                                   </tr>
                                 );
                               })}
-                              {(!academicGrades.rows || academicGrades.rows.length === 0) && (
-                                <tr>
-                                  <td colSpan={8} className="px-4 py-6 text-center text-xs text-zinc-500 italic">
-                                    Belum ada materi ditambahkan. Klik tombol di bawah untuk menambah baris.
-                                  </td>
-                                </tr>
-                              )}
                             </tbody>
                           </table>
                         </div>
@@ -2310,11 +2331,13 @@ export default function SiswaPage() {
                           <button
                             type="button"
                             onClick={addAcademicRow}
-                            className="flex items-center gap-1.5 px-4 py-2 bg-strong-blue/10 hover:bg-strong-blue/20 text-strong-blue font-bold rounded-lg text-xs transition-colors cursor-pointer"
+                            className="flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-zinc-50 text-strong-blue border border-dashed border-strong-blue/40 hover:border-strong-blue/70 font-bold rounded-lg text-xs transition-colors cursor-pointer active:scale-95"
                           >
                             <Plus size={14} /> Tambah Baris
                           </button>
                         </div>
+                        </>
+                        )}
                       </div>
 
                       {/* Attendance Section */}
