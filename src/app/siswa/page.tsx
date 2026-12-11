@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { parseGradeExcel, validateAndMapRows, bulkInsertGrades, downloadTemplate, validateExcelFile, type ExcelGradeRow } from "@/lib/excel-parser";
+import { SCHOOL_PROFILE } from "@/lib/school-profile";
 import dynamic from "next/dynamic";
 import { 
   Users, 
@@ -2421,7 +2422,7 @@ export default function SiswaPage() {
                               </div>
                               <div>
                                 <h1 className="text-lg font-black text-strong-blue print-text tracking-wide leading-none">RAPOR HASIL BELAJAR SISWA</h1>
-                                <span className="text-[11px] text-zinc-500 print-text-muted font-bold">SG Cabang Nusantara</span>
+                                <span className="text-[11px] text-zinc-500 print-text-muted font-bold">{SCHOOL_PROFILE.namaCabang}</span>
                               </div>
                             </div>
                             <div className="text-right">
@@ -2692,7 +2693,7 @@ export default function SiswaPage() {
 
                         {/* Footer Halaman 1 */}
                         <div className="pt-3 border-t border-zinc-200 print-border flex justify-between items-center text-[9px] text-zinc-400 print-text-muted font-bold uppercase tracking-wider">
-                          <span>RAPOR HASIL BELAJAR SISWA • SG CABANG NUSANTARA</span>
+                          <span>RAPOR HASIL BELAJAR SISWA • {SCHOOL_PROFILE.namaCabang.toUpperCase()}</span>
                           <span>Halaman 1 dari 2</span>
                         </div>
                       </div>
@@ -2708,7 +2709,7 @@ export default function SiswaPage() {
                               </div>
                               <div>
                                 <h2 className="text-xs font-black text-strong-blue print-text tracking-wide leading-none">RAPOR HASIL BELAJAR SISWA</h2>
-                                <span className="text-[9px] text-zinc-500 print-text-muted font-bold">SG Cabang Nusantara</span>
+                                <span className="text-[9px] text-zinc-500 print-text-muted font-bold">{SCHOOL_PROFILE.namaCabang}</span>
                               </div>
                             </div>
                             <div className="text-right">
@@ -2796,7 +2797,7 @@ export default function SiswaPage() {
 
                           {/* Footer Halaman 2 */}
                           <div className="pt-3 border-t border-zinc-200 print-border flex justify-between items-center text-[9px] text-zinc-400 print-text-muted font-bold uppercase tracking-wider">
-                            <span>RAPOR HASIL BELAJAR SISWA • SG CABANG NUSANTARA</span>
+                            <span>RAPOR HASIL BELAJAR SISWA • {SCHOOL_PROFILE.namaCabang.toUpperCase()}</span>
                             <span>Halaman 2 dari 2</span>
                           </div>
                         </div>
