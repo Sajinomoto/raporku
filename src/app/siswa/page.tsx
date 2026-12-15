@@ -209,6 +209,13 @@ export default function SiswaPage() {
     if (!selectedStudent || !printRef.current) return;
     setIsGeneratingPdf(true);
 
+    // Ukuran A4 (mm) & margin agar output proporsional dan siap cetak
+    const A4_W = 210;
+    const A4_H = 297;
+    const MARGIN = 8;
+    const availW = A4_W - MARGIN * 2;
+    const availH = A4_H - MARGIN * 2;
+
     try {
       const pageElements = Array.from(printRef.current.children) as HTMLElement[];
       const pdf = new jsPDF({
@@ -219,16 +226,35 @@ export default function SiswaPage() {
 
       for (let i = 0; i < pageElements.length; i++) {
         const el = pageElements[i];
-        const dataUrl = await toPng(el, {
-          pixelRatio: 2,
-          backgroundColor: "#ffffff",
-        });
+
+        // Paksa elemen ber-rasio A4 (794x1123px @96dpi) sesaat, agar gambar tidak distorsi
+        el.classList.add("pdf-a4-page");
+        // Tunggu layout settle sebelum render
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+        let dataUrl: string;
+        try {
+          dataUrl = await toPng(el, {
+            pixelRatio: 2,
+            backgroundColor: "#ffffff",
+          });
+        } finally {
+          el.classList.remove("pdf-a4-page");
+        }
 
         if (i > 0) {
           pdf.addPage("a4", "portrait");
         }
 
-        pdf.addImage(dataUrl, "PNG", 0, 0, 210, 297, undefined, "FAST");
+        // Hitung ukuran proporsional (contain) memakai rasio intrinsik gambar
+        const props = pdf.getImageProperties(dataUrl);
+        const ratio = Math.min(availW / props.width, availH / props.height);
+        const drawW = props.width * ratio;
+        const drawH = props.height * ratio;
+        const x = (A4_W - drawW) / 2;
+        const y = (A4_H - drawH) / 2;
+
+        pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
       }
 
       const fileName = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku.pdf`;
@@ -1655,6 +1681,14 @@ export default function SiswaPage() {
             min-width: 0 !important;
             overflow: hidden !important;
           }
+        }
+
+        /* Ukuran A4 proporsional (96 dpi: 794x1123px) — diaktifkan sesaat saat generate PDF */
+        .pdf-a4-page {
+          width: 794px !important;
+          max-width: 794px !important;
+          min-height: 1123px !important;
+          box-sizing: border-box !important;
         }
       `}</style>
 
