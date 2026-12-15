@@ -7,7 +7,8 @@ import {
   PlusCircle, 
   GraduationCap,
   ArrowRight,
-  ClipboardCheck
+  ClipboardCheck,
+  BookOpenCheck
 } from "lucide-react";
 import Link from "next/link";
 
@@ -131,6 +132,19 @@ export default async function Home() {
             <div>
               <h4 className="font-extrabold text-zinc-900 text-sm group-hover:text-[#A67800] transition-colors">Input Nilai</h4>
               <p className="text-xs text-zinc-500 mt-1 font-medium">Masukkan nilai & kehadiran per kelas atau impor massal dari Excel.</p>
+            </div>
+          </Link>
+
+          <Link 
+            href="/panduan-input-nilai" 
+            className="p-5 bg-white border border-zinc-200 rounded-xl hover:border-strong-blue/60 hover:bg-zinc-50/80 hover:-translate-y-1 active:scale-95 active:translate-y-0.5 transition-all duration-150 group flex flex-col justify-between h-36 shadow-sm hover:shadow-lg cursor-pointer"
+          >
+            <div className="p-2.5 bg-strong-blue/10 text-strong-blue rounded-lg w-fit">
+              <BookOpenCheck size={20} />
+            </div>
+            <div>
+              <h4 className="font-extrabold text-zinc-900 text-sm group-hover:text-strong-blue transition-colors">Panduan Input Nilai</h4>
+              <p className="text-xs text-zinc-500 mt-1 font-medium">Panduan langkah demi langkah cara input nilai per siswa, grid cepat, dan import Excel.</p>
             </div>
           </Link>
         </div>

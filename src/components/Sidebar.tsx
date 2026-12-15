@@ -12,7 +12,8 @@ import {
   LogOut,
   UserCheck,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  BookOpenCheck
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { SCHOOL_PROFILE } from "@/lib/school-profile";
@@ -53,6 +54,12 @@ export default function Sidebar() {
       href: "/import",
       icon: FileSpreadsheet,
     },
+    {
+      name: "Panduan",
+      href: "/panduan-input-nilai",
+      icon: BookOpenCheck,
+      highlight: true,
+    },
   ];
 
   return (
@@ -87,6 +94,7 @@ export default function Sidebar() {
         {menuItems.map((item) => {
           const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
           const Icon = item.icon;
+          const highlight = (item as { highlight?: boolean }).highlight;
 
           return (
             <Link
@@ -96,7 +104,9 @@ export default function Sidebar() {
               className={`flex items-center rounded-lg text-sm font-medium transition-all duration-200 group ${
                 isCollapsed ? "justify-center p-3" : "gap-3 px-3 py-2.5"
               } ${
-                isActive
+                highlight
+                  ? "bg-mustard text-strong-blue font-extrabold shadow-md shadow-mustard/30 hover:bg-[#E6A600]"
+                  : isActive
                   ? isCollapsed 
                     ? "bg-mustard/15 text-mustard"
                     : "bg-mustard/15 text-mustard border-l-4 border-mustard"
@@ -106,7 +116,7 @@ export default function Sidebar() {
               <Icon
                 size={18}
                 className={`transition-colors duration-200 shrink-0 ${
-                  isActive ? "text-mustard" : "text-zinc-200 group-hover:text-white"
+                  highlight ? "text-strong-blue" : isActive ? "text-mustard" : "text-zinc-200 group-hover:text-white"
                 }`}
               />
               {!isCollapsed && <span>{item.name}</span>}

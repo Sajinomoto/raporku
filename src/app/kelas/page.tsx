@@ -16,7 +16,8 @@ import {
   AlertCircle,
   Tag,
   GraduationCap,
-  FileSpreadsheet
+  FileSpreadsheet,
+  BookOpenCheck
 } from "lucide-react";
 
 export default function KelasPage() {
@@ -154,6 +155,13 @@ export default function KelasPage() {
           <p className="text-xs text-zinc-600 mt-1 font-medium">Buat, kelola, dan pantau data kelas, jurusan, program, dan siswa.</p>
         </div>
         <div className="flex items-center gap-3">
+          <Link
+            href="/panduan-input-nilai"
+            className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-zinc-100 text-strong-blue border border-strong-blue/30 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"
+            title="Panduan Input Nilai"
+          >
+            <BookOpenCheck size={16} className="text-mustard" /> Panduan
+          </Link>
           <Link
             href="/import"
             className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-zinc-100 text-strong-blue border border-strong-blue/30 rounded-lg text-sm font-semibold transition-all shadow-sm cursor-pointer"
