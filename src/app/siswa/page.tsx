@@ -2157,9 +2157,9 @@ export default function SiswaPage() {
                             <button
                               type="button"
                               onClick={addAcademicRow}
-                              className="flex items-center gap-1.5 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white font-bold rounded-lg text-xs transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95"
+                              className="flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition-all shadow-md shadow-emerald-600/20 cursor-pointer active:scale-95"
                             >
-                              <Plus size={14} /> Tambah Baris Pertama
+                              <Plus size={18} /> Masukkan Nilai
                             </button>
                           </div>
                         ) : (
@@ -2175,7 +2175,7 @@ export default function SiswaPage() {
                                 <th className="px-4 py-2.5 min-w-[200px]">Materi Pembelajaran</th>
                                 <th className="px-4 py-2.5 w-28 text-center">Kode Tentor</th>
                                 <th className="px-4 py-2.5 w-24 text-center">Skor</th>
-                                <th className="px-4 py-2.5 w-12 text-center">Aksi</th>
+                                <th className="px-4 py-2.5 w-28 text-center">Aksi</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-200">
@@ -2313,10 +2313,10 @@ export default function SiswaPage() {
                                       <button
                                         type="button"
                                         onClick={() => removeAcademicRow(idx)}
-                                        className="p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg text-xs transition-colors cursor-pointer active:scale-95 whitespace-nowrap"
                                         title="Hapus Baris"
                                       >
-                                        <Trash2 size={14} />
+                                        <Trash2 size={13} /> Hapus
                                       </button>
                                     </td>
                                   </tr>
