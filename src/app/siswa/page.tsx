@@ -2728,16 +2728,18 @@ export default function SiswaPage() {
                       <div className="bg-white border border-zinc-200 print:border-none rounded-lg print:rounded-none p-6 print:p-0 space-y-4 print:space-y-2.5 shadow-sm print:shadow-none text-zinc-800 relative min-h-[960px] print:min-h-0 print:h-auto flex flex-col justify-between mt-8 print:mt-0 print-avoid-break">
                         <div className="space-y-4">
                           {/* Running Header Halaman 2 */}
-                          <div className="flex justify-between items-center border-b-2 print-border pb-2.5">
-                            <div className="flex items-center gap-2.5">
+                          <div className="flex justify-between items-center border-b-2 print-border pb-3 gap-4">
+                            <div className="flex items-center gap-3 min-w-0">
                               <img
                                 src={SCHOOL_PROFILE.logoPath}
                                 alt={`Logo ${SCHOOL_PROFILE.namaCabang}`}
-                                className="w-8 h-8 object-contain shrink-0"
+                                className="w-14 h-14 object-contain shrink-0"
                               />
-                              <div>
-                                <h2 className="text-xs font-black text-strong-blue print-text tracking-wide leading-none">RAPOR HASIL BELAJAR SISWA</h2>
-                                <span className="text-[9px] text-zinc-500 print-text-muted font-bold">{SCHOOL_PROFILE.namaCabang}</span>
+                              <div className="min-w-0">
+                                <h2 className="text-lg font-black text-strong-blue print-text tracking-wide leading-none">RAPOR HASIL BELAJAR SISWA</h2>
+                                <span className="text-[11px] text-zinc-600 print-text-muted font-bold block mt-0.5">{SCHOOL_PROFILE.namaCabang}</span>
+                                <span className="text-[9px] text-zinc-500 print-text-muted font-medium block leading-tight">{SCHOOL_PROFILE.alamat}</span>
+                                <span className="text-[9px] text-zinc-500 print-text-muted font-medium block leading-tight">WA: {SCHOOL_PROFILE.wa} &nbsp;|&nbsp; Tlp: {SCHOOL_PROFILE.telepon}</span>
                               </div>
                             </div>
                             <div className="text-right">
