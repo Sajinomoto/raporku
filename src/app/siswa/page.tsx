@@ -229,14 +229,18 @@ export default function SiswaPage() {
 
         // Paksa elemen ber-rasio A4 (794x1123px @96dpi) sesaat, agar gambar tidak distorsi
         el.classList.add("pdf-a4-page");
-        // Tunggu layout settle sebelum render
-        await new Promise((r) => requestAnimationFrame(() => r(null)));
+        // Tunggu layout settle (reflow + paint) sebelum render agar tinggi terukur benar
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+        await new Promise((r) => setTimeout(r, 60));
 
         let dataUrl: string;
         try {
           dataUrl = await toPng(el, {
             pixelRatio: 2,
             backgroundColor: "#ffffff",
+            // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
+            height: el.scrollHeight,
+            style: { maxHeight: "none", overflow: "visible" },
           });
         } finally {
           el.classList.remove("pdf-a4-page");
@@ -2841,9 +2845,9 @@ export default function SiswaPage() {
                         </div>
 
                         {/* Signatures block (di bagian paling bawah Halaman 2) */}
-                        <div className="space-y-4 pt-4">
-                          <div className="grid grid-cols-2 gap-8 text-center text-xs pt-6 border-t border-zinc-200 print-border print-avoid-break">
-                            <div className="space-y-10">
+                        <div className="space-y-4 pt-3">
+                          <div className="grid grid-cols-2 gap-8 text-center text-xs pt-4 border-t border-zinc-200 print-border print-avoid-break">
+                            <div className="space-y-6">
                               <div>
                                 <p className="text-zinc-500 print-text-muted">Dibuat Oleh,</p>
                                 <p className="text-zinc-800 print-text font-bold mt-0.5">Staf Akademik</p>
@@ -2851,7 +2855,7 @@ export default function SiswaPage() {
                               <p className="border-b border-dashed border-zinc-400 print-border w-44 mx-auto pb-0.5 h-5"></p>
                               <p className="text-zinc-800 print-text font-bold text-[11px]">Aninda Savira Sofandy, S.Hum.</p>
                             </div>
-                            <div className="space-y-10">
+                            <div className="space-y-6">
                               <div>
                                 <p className="text-zinc-500 print-text-muted">Mengetahui,</p>
                                 <p className="text-zinc-800 print-text font-bold mt-0.5">Pimpinan Cabang</p>
