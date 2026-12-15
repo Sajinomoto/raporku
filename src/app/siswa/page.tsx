@@ -13,7 +13,6 @@ import {
   Search, 
   X, 
   Upload, 
-  Printer, 
   Layers, 
   CalendarDays,
   Calendar,
@@ -194,19 +193,13 @@ export default function SiswaPage() {
   const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<Siswa | null>(null);
   const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [downloadSuccessFile, setDownloadSuccessFile] = useState<string | null>(null);
 
   const showToast = (text: string, type: "success" | "error" = "success", duration: number = 3000) => {
     setToast({ text, type });
     setTimeout(() => {
       setToast(null);
     }, duration);
-  };
-
-  const handlePrintA4 = () => {
-    document.body.classList.add("print-a4-mode");
-    setTimeout(() => {
-      window.print();
-    }, 150);
   };
 
   // Ref for print area
@@ -238,8 +231,9 @@ export default function SiswaPage() {
         pdf.addImage(dataUrl, "PNG", 0, 0, 210, 297, undefined, "FAST");
       }
 
-      const fileName = `Rapor_${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}_${selectedStudent.nis}.pdf`;
+      const fileName = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku.pdf`;
       pdf.save(fileName);
+      setDownloadSuccessFile(fileName);
     } catch (err) {
       console.error("Gagal mendownload PDF:", err);
       showToast("Gagal mendownload PDF. Silakan coba lagi.", "error");
@@ -1877,14 +1871,19 @@ export default function SiswaPage() {
             </div>
             
             <div className="flex flex-wrap items-center gap-3 justify-end">
-              {/* Tombol Cetak Rapor (Hanya tampil saat tab 'rapor') */}
+              {/* Tombol Unduh PDF Rapor (Hanya tampil saat tab 'rapor') */}
               {activeTab === "rapor" && (
                 <button
                   type="button"
-                  onClick={handlePrintA4}
-                  className="flex items-center gap-2 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95"
+                  onClick={handleDownloadPdf}
+                  disabled={isGeneratingPdf}
+                  className="flex items-center gap-2 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <Printer size={14} /> Cetak
+                  {isGeneratingPdf ? (
+                    <><Loader2 size={14} className="animate-spin" /> Menyiapkan PDF...</>
+                  ) : (
+                    <><Download size={14} /> Unduh PDF</>
+                  )}
                 </button>
               )}
 
@@ -3803,6 +3802,32 @@ export default function SiswaPage() {
                 Hapus
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Sukses Unduh PDF */}
+      {downloadSuccessFile && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 no-print">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl space-y-5 animate-scale-up relative overflow-hidden border border-zinc-200 text-center">
+            <div className="mx-auto p-3 bg-emerald-50 text-emerald-600 rounded-full w-fit">
+              <CheckCircle2 size={28} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-black text-zinc-900 text-base">Rapor Sudah Diunduh</h3>
+              <p className="text-xs text-zinc-500 font-medium leading-relaxed">
+                Rapor sudah diunduh, silakan cek daftar download di browser Anda.
+              </p>
+              <div className="bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2 text-[11px] font-mono font-bold text-strong-blue break-all">
+                {downloadSuccessFile}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDownloadSuccessFile(null)}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-strong-blue hover:bg-[#001D6E] text-white rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95"
+            >
+              Tutup
+            </button>
           </div>
         </div>
       )}
