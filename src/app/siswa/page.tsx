@@ -2849,6 +2849,7 @@ export default function SiswaPage() {
                                 <p className="text-zinc-800 print-text font-bold mt-0.5">Staf Akademik</p>
                               </div>
                               <p className="border-b border-dashed border-zinc-400 print-border w-44 mx-auto pb-0.5 h-5"></p>
+                              <p className="text-zinc-800 print-text font-bold text-[11px]">Aninda Savira Sofandy, S.Hum.</p>
                             </div>
                             <div className="space-y-10">
                               <div>
@@ -2856,6 +2857,7 @@ export default function SiswaPage() {
                                 <p className="text-zinc-800 print-text font-bold mt-0.5">Pimpinan Cabang</p>
                               </div>
                               <p className="border-b border-dashed border-zinc-400 print-border w-44 mx-auto pb-0.5 h-5"></p>
+                              <p className="text-zinc-800 print-text font-bold text-[11px]">Saskia Ratna Amellia, S.Pd.</p>
                             </div>
                           </div>
 
