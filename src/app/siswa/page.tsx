@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { parseGradeExcel, validateAndMapRows, bulkInsertGrades, downloadTemplate, validateExcelFile, type ExcelGradeRow } from "@/lib/excel-parser";
 import { SCHOOL_PROFILE } from "@/lib/school-profile";
+import { type ReportPeriod, filterGradesByPeriod, getPeriodLabel, getPeriodFileSuffix, BULAN_ID } from "@/lib/report-period";
 import dynamic from "next/dynamic";
 import { 
   Users, 
@@ -125,6 +126,15 @@ export default function SiswaPage() {
   // Detail / Statistics states
   const [selectedStudent, setSelectedStudent] = useState<Siswa | null>(null);
   const [studentGrades, setStudentGrades] = useState<NilasMapel[]>([]);
+  // Periode rapor yg dipilih lewat dropdown unduh (all / semester / bulan)
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>({ mode: "all" });
+  const [showDownloadMenu, setShowDownloadMenu] = useState(false);
+  const [showPeriodModal, setShowPeriodModal] = useState<"semester" | "bulan" | null>(null);
+  const [periodFormSemester, setPeriodFormSemester] = useState<"Ganjil" | "Genap">("Ganjil");
+  const [periodFormYear, setPeriodFormYear] = useState<number>(new Date().getFullYear());
+  const [periodFormMonth, setPeriodFormMonth] = useState<number>(new Date().getMonth());
+  const [periodFormTahunAjaran, setPeriodFormTahunAjaran] = useState<string>("");
+  const downloadMenuRef = useRef<HTMLDivElement>(null);
   const [studentAttendance, setStudentAttendance] = useState<Kehadiran | null>(null);
   const [studentNote, setStudentNote] = useState<CatatanGuru | null>(null);
   const [studentUtbk, setStudentUtbk] = useState<any[]>([]);
@@ -205,9 +215,18 @@ export default function SiswaPage() {
   // Ref for print area
   const printRef = useRef<HTMLDivElement>(null);
 
-  const handleDownloadPdf = async () => {
+  const handleDownloadPdf = async (periodOverride?: ReportPeriod) => {
     if (!selectedStudent || !printRef.current) return;
+    const period = periodOverride ?? reportPeriod;
     setIsGeneratingPdf(true);
+    setShowDownloadMenu(false);
+
+    // Terapkan periode dulu & tunggu re-render DOM sebelum render PDF
+    if (periodOverride) {
+      setReportPeriod(periodOverride);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+      await new Promise((r) => setTimeout(r, 60));
+    }
 
     // Ukuran A4 (mm) & margin agar output proporsional dan siap cetak
     const A4_W = 210;
@@ -261,7 +280,8 @@ export default function SiswaPage() {
         pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
       }
 
-      const fileName = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku.pdf`;
+      const suffix = getPeriodFileSuffix(period);
+      const fileName = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku${suffix ? `-${suffix}` : ""}.pdf`;
       pdf.save(fileName);
       setDownloadSuccessFile(fileName);
     } catch (err) {
@@ -277,6 +297,31 @@ export default function SiswaPage() {
     fetchClasses();
     fetchSubjects();
   }, []);
+
+  // Tutup dropdown unduh saat klik di luar
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(e.target as Node)) {
+        setShowDownloadMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  // Buka modal pilih periode (semester/bulan), prefill dari profil siswa
+  const openPeriodModal = (mode: "semester" | "bulan") => {
+    setShowDownloadMenu(false);
+    if (selectedStudent) {
+      setPeriodFormTahunAjaran(selectedStudent.tahun_ajaran || "");
+      setPeriodFormSemester((selectedStudent.semester as "Ganjil" | "Genap") || "Ganjil");
+    }
+    if (!selectedStudent?.tahun_ajaran) {
+      const y = new Date().getFullYear();
+      setPeriodFormTahunAjaran(`${y}/${y + 1}`);
+    }
+    setShowPeriodModal(mode);
+  };
 
   const fetchSubjects = async () => {
     try {
@@ -1061,6 +1106,8 @@ export default function SiswaPage() {
   const handleOpenReport = (student: Siswa) => {
     setSelectedStudent(student);
     setActiveTab("detail");
+    setReportPeriod({ mode: "all" });
+    setShowDownloadMenu(false);
     fetchStudentReportData(student);
   };
 
@@ -1265,8 +1312,11 @@ export default function SiswaPage() {
   });
 
   // Calculate student report metrics
-  const avgGrade = studentGrades.length > 0
-    ? studentGrades.reduce((sum, item) => sum + item.skor, 0) / studentGrades.length
+  // Nilai yang ditampilkan sesuai periode terpilih (all/semester/bulan)
+  const reportGrades = filterGradesByPeriod(studentGrades, reportPeriod);
+
+  const avgGrade = reportGrades.length > 0
+    ? reportGrades.reduce((sum, item) => sum + item.skor, 0) / reportGrades.length
     : 0;
 
   const attendancePercent = studentAttendance && studentAttendance.total_sesi > 0
@@ -1304,15 +1354,15 @@ export default function SiswaPage() {
     })).sort((a, b) => a.nama_mapel.localeCompare(b.nama_mapel));
   };
 
-  const aggregatedGrades = aggregateBySubject(studentGrades);
+  const aggregatedGrades = aggregateBySubject(reportGrades);
 
   const cleanSubjectName = (name: string) => {
     return name.replace(/\s*\[(SD|SMP|SMA)\]/g, "");
   };
 
-  const hasGrades = studentGrades.length > 0;
+  const hasGrades = reportGrades.length > 0;
   const hasAggregated = aggregatedGrades.length > 0;
-  const dynamicBarHeight = Math.max(240, (hasAggregated ? aggregatedGrades.length : studentGrades.length) * 20);
+  const dynamicBarHeight = Math.max(240, (hasAggregated ? aggregatedGrades.length : reportGrades.length) * 20);
 
   // Chart configuration: Horizontal Bar (aggregated per subject)
   const barChartOptions = {
@@ -1353,7 +1403,7 @@ export default function SiswaPage() {
     xaxis: {
       categories: hasAggregated 
         ? aggregatedGrades.map(g => cleanSubjectName(g.nama_mapel))
-        : studentGrades.map(g => cleanSubjectName(g.nama_mapel)),
+        : reportGrades.map(g => cleanSubjectName(g.nama_mapel)),
       min: 0,
       max: 100,
       tickAmount: 5,
@@ -1386,7 +1436,7 @@ export default function SiswaPage() {
       name: "Rata-rata Skor",
       data: hasAggregated
         ? aggregatedGrades.map(g => g.rataRata)
-        : studentGrades.map(g => g.skor),
+        : reportGrades.map(g => g.skor),
     }
   ];
 
@@ -1423,11 +1473,11 @@ export default function SiswaPage() {
     xaxis: {
       categories: hasAggregated
         ? aggregatedGrades.map(g => [cleanSubjectName(g.nama_mapel), `(${g.rataRata} - ${getGradePredicate(g.rataRata).letter})`])
-        : studentGrades.map(g => [cleanSubjectName(g.nama_mapel), `(${g.skor} - ${getGradePredicate(g.skor).letter})`]),
+        : reportGrades.map(g => [cleanSubjectName(g.nama_mapel), `(${g.skor} - ${getGradePredicate(g.skor).letter})`]),
       labels: {
         style: {
           fontWeight: 700,
-          colors: Array(hasAggregated ? aggregatedGrades.length : studentGrades.length).fill("#475569"),
+          colors: Array(hasAggregated ? aggregatedGrades.length : reportGrades.length).fill("#475569"),
           fontSize: "8px"
         }
       }
@@ -1446,11 +1496,11 @@ export default function SiswaPage() {
       name: "Kekuatan",
       data: hasAggregated
         ? aggregatedGrades.map(g => g.rataRata)
-        : studentGrades.map(g => g.skor),
+        : reportGrades.map(g => g.skor),
     }
   ];
 
-  const subjectCount = hasAggregated ? aggregatedGrades.length : studentGrades.length;
+  const subjectCount = hasAggregated ? aggregatedGrades.length : reportGrades.length;
 
   // Chart configuration: Radial Bar (for single/dual subjects < 3)
   const radialChartOptions = {
@@ -1494,27 +1544,27 @@ export default function SiswaPage() {
     colors: [avgGrade >= 80 ? "#10b981" : avgGrade >= 70 ? "#002583" : avgGrade >= 60 ? "#f59e0b" : "#ef4444"],
     labels: hasAggregated
       ? aggregatedGrades.map(g => cleanSubjectName(g.nama_mapel))
-      : studentGrades.map(g => cleanSubjectName(g.nama_mapel)),
+      : reportGrades.map(g => cleanSubjectName(g.nama_mapel)),
   };
 
   const radialChartSeries = hasAggregated
     ? aggregatedGrades.map(g => g.rataRata)
-    : studentGrades.map(g => g.skor);
+    : reportGrades.map(g => g.skor);
 
   // Chart configuration: Donut Distribution (based on aggregated averages)
   // Each subject's average score determines the grade category
   const countA = hasAggregated
     ? aggregatedGrades.filter(g => g.rataRata >= 80).length
-    : studentGrades.filter(g => g.skor >= 80).length;
+    : reportGrades.filter(g => g.skor >= 80).length;
   const countB = hasAggregated
     ? aggregatedGrades.filter(g => g.rataRata >= 70 && g.rataRata < 80).length
-    : studentGrades.filter(g => g.skor >= 70 && g.skor < 80).length;
+    : reportGrades.filter(g => g.skor >= 70 && g.skor < 80).length;
   const countC = hasAggregated
     ? aggregatedGrades.filter(g => g.rataRata >= 60 && g.rataRata < 70).length
-    : studentGrades.filter(g => g.skor >= 60 && g.skor < 70).length;
+    : reportGrades.filter(g => g.skor >= 60 && g.skor < 70).length;
   const countD = hasAggregated
     ? aggregatedGrades.filter(g => g.rataRata < 60).length
-    : studentGrades.filter(g => g.skor < 60).length;
+    : reportGrades.filter(g => g.skor < 60).length;
 
   const donutChartOptions = {
     chart: {
@@ -1909,20 +1959,48 @@ export default function SiswaPage() {
             </div>
             
             <div className="flex flex-wrap items-center gap-3 justify-end">
-              {/* Tombol Unduh PDF Rapor (Hanya tampil saat tab 'rapor') */}
+              {/* Dropdown Unduh PDF (Hanya tampil saat tab 'rapor') */}
               {activeTab === "rapor" && (
-                <button
-                  type="button"
-                  onClick={handleDownloadPdf}
-                  disabled={isGeneratingPdf}
-                  className="flex items-center gap-2 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {isGeneratingPdf ? (
-                    <><Loader2 size={14} className="animate-spin" /> Menyiapkan PDF...</>
-                  ) : (
-                    <><Download size={14} /> Unduh PDF</>
+                <div className="relative" ref={downloadMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setShowDownloadMenu((v) => !v)}
+                    disabled={isGeneratingPdf}
+                    className="flex items-center gap-2 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {isGeneratingPdf ? (
+                      <><Loader2 size={14} className="animate-spin" /> Menyiapkan PDF...</>
+                    ) : (
+                      <><Download size={14} /> Unduh PDF <ChevronDown size={13} className={`transition-transform ${showDownloadMenu ? "rotate-180" : ""}`} /></>
+                    )}
+                  </button>
+
+                  {showDownloadMenu && (
+                    <div className="absolute right-0 mt-2 w-56 bg-white border border-zinc-200 rounded-xl shadow-xl overflow-hidden z-50 animate-fade-in">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPdf({ mode: "all" })}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 bg-strong-blue hover:bg-[#001D6E] text-white text-xs font-bold transition-colors cursor-pointer text-left"
+                      >
+                        <Download size={14} /> Unduh Sekarang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openPeriodModal("semester")}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 text-zinc-600 hover:bg-zinc-50 hover:text-strong-blue text-xs font-semibold transition-colors cursor-pointer text-left border-t border-zinc-100"
+                      >
+                        <Calendar size={14} /> Per Semester
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openPeriodModal("bulan")}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 text-zinc-600 hover:bg-zinc-50 hover:text-strong-blue text-xs font-semibold transition-colors cursor-pointer text-left border-t border-zinc-100"
+                      >
+                        <CalendarDays size={14} /> Per Bulan
+                      </button>
+                    </div>
                   )}
-                </button>
+                </div>
               )}
 
               <button
@@ -2040,8 +2118,8 @@ export default function SiswaPage() {
                         <p className="font-extrabold text-strong-blue text-sm min-h-[20px] flex items-center">
                           {loadingDetails ? (
                             <span className="inline-block animate-pulse bg-zinc-200 h-4 w-12 rounded" />
-                          ) : studentGrades.length > 0 ? (
-                            (studentGrades.reduce((sum, g) => sum + g.skor, 0) / studentGrades.length).toFixed(2)
+                          ) : reportGrades.length > 0 ? (
+                            (reportGrades.reduce((sum, g) => sum + g.skor, 0) / reportGrades.length).toFixed(2)
                           ) : (
                             "Belum ada nilai terinput"
                           )}
@@ -2490,8 +2568,8 @@ export default function SiswaPage() {
                               </div>
                             </div>
                             <div className="text-right">
-                              <span className="text-[9px] text-zinc-500 print-text-muted font-bold block uppercase tracking-wider">Semester</span>
-                              <span className="font-extrabold text-strong-blue print-text text-xs">{selectedStudent.semester} {selectedStudent.tahun_ajaran}</span>
+                              <span className="text-[9px] text-zinc-500 print-text-muted font-bold block uppercase tracking-wider">{reportPeriod.mode === "all" ? "Semester" : "Periode"}</span>
+                              <span className="font-extrabold text-strong-blue print-text text-xs">{reportPeriod.mode === "all" ? `${selectedStudent.semester} ${selectedStudent.tahun_ajaran}` : getPeriodLabel(reportPeriod)}</span>
                             </div>
                           </div>
 
@@ -2644,7 +2722,7 @@ export default function SiswaPage() {
                               {/* Baris 1: Nilai Setiap Mapel (Full Width) */}
                               <div className="bg-white border border-zinc-200 rounded-xl p-3 space-y-1 shadow-2xs print-chart-card overflow-hidden">
                                 <h4 className="text-[11px] font-bold text-strong-blue tracking-wide border-b border-zinc-200 pb-1.5 uppercase">NILAI SETIAP MAPEL</h4>
-                                {studentGrades.length > 0 ? (
+                                {reportGrades.length > 0 ? (
                                   <div className="max-w-[600px]">
                                     <ReactApexChart 
                                       options={barChartOptions} 
@@ -2669,7 +2747,7 @@ export default function SiswaPage() {
                                   <div className={`grid ${hideDistribusiNilai ? "grid-cols-1" : "grid-cols-2"} gap-3`}>
                                     <div className="bg-white border border-zinc-200 rounded-xl p-3 space-y-1 shadow-2xs print-chart-card overflow-hidden flex flex-col justify-between">
                                       <h4 className="text-[11px] font-bold text-strong-blue tracking-wide border-b border-zinc-200 pb-1.5 uppercase">GRAFIK KEMAMPUAN</h4>
-                                      {studentGrades.length > 0 ? (
+                                      {reportGrades.length > 0 ? (
                                         <div className="flex-1 flex items-center justify-center pt-1">
                                           {subjectCount >= 3 ? (
                                             <ReactApexChart 
@@ -2695,7 +2773,7 @@ export default function SiswaPage() {
                                     {!hideDistribusiNilai && (
                                       <div className="bg-white border border-zinc-200 rounded-xl p-3 space-y-1 shadow-2xs print-chart-card overflow-hidden flex flex-col justify-between">
                                         <h4 className="text-[11px] font-bold text-strong-blue tracking-wide border-b border-zinc-200 pb-1.5 uppercase">DISTRIBUSI NILAI</h4>
-                                        {studentGrades.length > 0 ? (
+                                        {reportGrades.length > 0 ? (
                                           <div className="flex-1 flex items-center justify-center pt-1">
                                             <ReactApexChart 
                                               options={donutChartOptions} 
@@ -2715,7 +2793,7 @@ export default function SiswaPage() {
 
                               {/* Baris 3: Data Kehadiran (Dipindahkan ke Halaman 1, di bawah Grafik Kemampuan & Distribusi Nilai) */}
                               <div className="bg-white border border-zinc-200 rounded-xl p-3 space-y-1.5 shadow-2xs print-chart-card">
-                                <h4 className="text-[11px] font-bold text-strong-blue print-text tracking-wide border-b border-zinc-200 print-border pb-1 uppercase">KEHADIRAN</h4>
+                                <h4 className="text-[11px] font-bold text-strong-blue print-text tracking-wide border-b border-zinc-200 print-border pb-1 uppercase">KEHADIRAN{reportPeriod.mode !== "all" && <span className="text-[9px] text-zinc-400 font-medium normal-case ml-1">(total)</span>}</h4>
                                 <table className="w-full text-xs text-zinc-600 print-text-muted">
                                   <thead>
                                     <tr className="border-b border-zinc-200 print-border text-[10px]">
@@ -2785,6 +2863,9 @@ export default function SiswaPage() {
                               <span className="text-[9px] text-zinc-500 print-text-muted font-bold block">
                                 NIS: {selectedStudent.nis} | {selectedStudent.semester} {selectedStudent.tahun_ajaran}
                               </span>
+                              {reportPeriod.mode !== "all" && (
+                                <span className="text-[9px] text-strong-blue print-text font-bold block">{getPeriodLabel(reportPeriod)}</span>
+                              )}
                             </div>
                           </div>
 
@@ -2807,7 +2888,7 @@ export default function SiswaPage() {
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-zinc-200 print-border">
-                                  {studentGrades.map((g) => (
+                                  {reportGrades.map((g) => (
                                     <tr key={g.id}>
                                       <td className="py-1.5 font-medium text-zinc-800 print-text">
                                         {g.nama_mapel} <span className="text-[9px] text-zinc-400 font-medium">({g.kategori})</span>
@@ -2817,7 +2898,7 @@ export default function SiswaPage() {
                                       <td className="py-1.5 text-right font-bold text-strong-blue print-text">{g.skor}</td>
                                     </tr>
                                   ))}
-                                  {studentGrades.length === 0 && (
+                                  {reportGrades.length === 0 && (
                                     <tr>
                                       <td colSpan={4} className="py-3 text-center text-zinc-500 italic">Belum ada nilai terinput.</td>
                                     </tr>
@@ -2836,7 +2917,7 @@ export default function SiswaPage() {
                             </div>
                           ) : (
                             <div className="bg-zinc-50 border border-zinc-200 print-card rounded-xl p-4 space-y-1.5">
-                              <h4 className="text-[11px] font-bold text-strong-blue print-text tracking-wide border-b border-zinc-200 print-border pb-1 uppercase">CATATAN</h4>
+                              <h4 className="text-[11px] font-bold text-strong-blue print-text tracking-wide border-b border-zinc-200 print-border pb-1 uppercase">CATATAN{reportPeriod.mode !== "all" && <span className="text-[9px] text-zinc-400 font-medium normal-case ml-1">(total)</span>}</h4>
                               <p className="text-xs text-zinc-700 print-text leading-relaxed italic">
                                 "{studentNote?.catatan}"
                               </p>
@@ -3842,6 +3923,99 @@ export default function SiswaPage() {
                 className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition-all shadow-md cursor-pointer"
               >
                 Hapus
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Pilih Periode (Per Semester / Per Bulan) */}
+      {showPeriodModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 no-print">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl space-y-5 animate-scale-up relative overflow-hidden border border-zinc-200">
+            <div className="flex items-center justify-between">
+              <h3 className="font-black text-strong-blue text-base flex items-center gap-2">
+                {showPeriodModal === "semester" ? <Calendar size={16} /> : <CalendarDays size={16} />}
+                {showPeriodModal === "semester" ? "Pilih Semester" : "Pilih Bulan"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPeriodModal(null)}
+                className="p-1.5 hover:bg-zinc-100 text-zinc-400 hover:text-zinc-800 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {showPeriodModal === "semester" ? (
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-zinc-500">Semester</label>
+                  <select
+                    value={periodFormSemester}
+                    onChange={(e) => setPeriodFormSemester(e.target.value as "Ganjil" | "Genap")}
+                    className="w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:border-strong-blue focus:ring-1 focus:ring-strong-blue"
+                  >
+                    <option value="Ganjil">Ganjil</option>
+                    <option value="Genap">Genap</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-zinc-500">Tahun Ajaran</label>
+                  <input
+                    type="text"
+                    value={periodFormTahunAjaran}
+                    onChange={(e) => setPeriodFormTahunAjaran(e.target.value)}
+                    placeholder="Contoh: 2026/2027"
+                    className="w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:border-strong-blue focus:ring-1 focus:ring-strong-blue"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-zinc-500">Bulan</label>
+                  <select
+                    value={periodFormMonth}
+                    onChange={(e) => setPeriodFormMonth(Number(e.target.value))}
+                    className="w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:border-strong-blue focus:ring-1 focus:ring-strong-blue"
+                  >
+                    {BULAN_ID.map((b, i) => (
+                      <option key={i} value={i}>{b}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-zinc-500">Tahun</label>
+                  <input
+                    type="number"
+                    value={periodFormYear}
+                    onChange={(e) => setPeriodFormYear(Number(e.target.value))}
+                    className="w-full bg-white border border-zinc-300 rounded-lg px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:border-strong-blue focus:ring-1 focus:ring-strong-blue"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPeriodModal(null)}
+                className="px-4 py-2 bg-transparent hover:bg-zinc-100 text-zinc-500 hover:text-zinc-800 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const period: ReportPeriod = showPeriodModal === "semester"
+                    ? { mode: "semester", semester: periodFormSemester, tahunAjaran: periodFormTahunAjaran.trim() || "-" }
+                    : { mode: "bulan", year: periodFormYear, month: periodFormMonth };
+                  setShowPeriodModal(null);
+                  handleDownloadPdf(period);
+                }}
+                className="flex items-center gap-2 px-4 py-2 bg-strong-blue hover:bg-[#001D6E] text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-strong-blue/10 cursor-pointer active:scale-95"
+              >
+                <Download size={14} /> Unduh PDF
               </button>
             </div>
           </div>
