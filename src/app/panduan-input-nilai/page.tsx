@@ -11,42 +11,10 @@ import {
   Upload,
   CheckCircle2,
   ArrowRight,
-  Image as ImageIcon,
   Layers,
   Users,
   HelpCircle,
 } from "lucide-react";
-
-// Slot screenshot statis — taruh file di public/panduan/ dengan nama ini.
-const SHOTS = {
-  perSiswa: "/panduan/input-per-siswa.webp",
-  gridCepat: "/panduan/grid-cepat.webp",
-  importPerSiswa: "/panduan/import-per-siswa.webp",
-  importMassal: "/panduan/import-massal.webp",
-};
-
-/** Slot gambar dengan fallback bila file screenshot belum tersedia. */
-function GuideShot({ src, alt }: { src: string; alt: string }) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return (
-      <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 h-48 flex flex-col items-center justify-center gap-2 text-zinc-400">
-        <ImageIcon size={28} />
-        <span className="text-[11px] font-bold">Contoh tampilan belum tersedia</span>
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      onError={() => setFailed(true)}
-      className="w-full rounded-xl border border-zinc-200 shadow-sm object-contain"
-    />
-  );
-}
 
 const KEY = "inline-flex items-center justify-center rounded-md bg-zinc-100 border border-zinc-300 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-700 shadow-2xs";
 
@@ -153,7 +121,6 @@ export default function PanduanInputNilaiPage() {
               </li>
             ))}
           </ol>
-          <GuideShot src={SHOTS.perSiswa} alt="Contoh tampilan input nilai per siswa" />
         </Accordion>
 
         {/* Cara 2: Grid Cepat */}
@@ -180,7 +147,6 @@ export default function PanduanInputNilaiPage() {
             Di kolom <b>Skor</b> baris terakhir, tekan <span className={KEY}>Enter</span> untuk
             otomatis menambah baris baru.
           </div>
-          <GuideShot src={SHOTS.gridCepat} alt="Contoh tampilan grid cepat input nilai" />
         </Accordion>
 
         {/* Cara 3: Import Excel */}
@@ -207,16 +173,6 @@ export default function PanduanInputNilaiPage() {
                 <Link href="/import" className="text-strong-blue font-bold underline underline-offset-2">Import</Link>{" "}
                 di sidebar: 1) Unggah File → 2) Konfigurasi (mode Smart/Strict, tahun ajaran) → 3) Preview &amp; Konfirmasi.
               </div>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Import per siswa</p>
-              <GuideShot src={SHOTS.importPerSiswa} alt="Contoh modal import Excel per siswa" />
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Import massal (/import)</p>
-              <GuideShot src={SHOTS.importMassal} alt="Contoh halaman Smart Import Excel" />
             </div>
           </div>
         </Accordion>
