@@ -2763,7 +2763,7 @@ export default function SiswaPage() {
                       </div>
 
                       {/* HALAMAN 2 */}
-                      <div className="bg-white border border-zinc-200 print:border-none rounded-lg print:rounded-none p-6 print:p-0 space-y-4 print:space-y-2.5 shadow-sm print:shadow-none text-zinc-800 relative min-h-[960px] print:min-h-0 print:h-auto flex flex-col justify-between mt-8 print:mt-0 print-avoid-break">
+                      <div className="bg-white border border-zinc-200 print:border-none rounded-lg print:rounded-none p-6 pb-4 print:p-0 space-y-4 print:space-y-2.5 shadow-sm print:shadow-none text-zinc-800 relative min-h-[960px] print:min-h-0 print:h-auto flex flex-col justify-between mt-8 print:mt-0 print-avoid-break">
                         <div className="space-y-4">
                           {/* Running Header Halaman 2 */}
                           <div className="flex justify-between items-center border-b-2 print-border pb-3 gap-4">
