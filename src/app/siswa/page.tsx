@@ -426,6 +426,20 @@ export default function SiswaPage() {
           dataUrl = await toPng(el, {
             pixelRatio: 2,
             backgroundColor: "#ffffff",
+            // Jangan biarkan html-to-image meng-embed ulang <img> non-data (http/cross-origin):
+            // fetch-nya gagal CORS lalu src jadi "" -> browser fire `error` -> Promise reject(Event)
+            // di createImage(svg) (util.js) yang TIDAK dilalukan onImageErrorHandler.
+            // Karena gambar yang valid sudah kita ubah jadi data: URL di prepareForSnapshot,
+            // cukup keluarkan semua <img> non-data + <canvas> dari klon.
+            filter: (node) => {
+              if (!(node instanceof Element)) return true;
+              if (node.tagName === "CANVAS") return false;
+              if (node.tagName === "IMG") {
+                const src = (node as HTMLImageElement).getAttribute("src") || "";
+                return src.startsWith("data:");
+              }
+              return true;
+            },
             // Jika satu <img> gagal di-embed (mis. foto cross-origin tanpa CORS),
             // html-to-image memanggil onerror -> reject(Event) -> SELURUH halaman batal.
             // Handler ini mengubah kegagalan itu menjadi resolve agar halaman tetap jadi.
