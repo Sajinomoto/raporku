@@ -116,6 +116,48 @@ interface CatatanGuru {
   nama_guru: string;
 }
 
+// Foto siswa dengan placeholder otomatis: bila gambar gagal dimuat (CORS/404/storage),
+// tampilkan placeholder inisial alih-alih ikon gambar rusak. Ini menjaga rapor/PDF tetap bersih.
+function PhotoWithFallback({
+  src,
+  alt,
+  width,
+  height,
+  className,
+  fallbackClassName,
+}: {
+  src: string | null;
+  alt: string;
+  width: number;
+  height: number;
+  className?: string;
+  fallbackClassName?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
+    return (
+      <div
+        className={`bg-strong-blue/10 text-strong-blue flex items-center justify-center ${fallbackClassName ?? className ?? ""}`}
+        style={{ width, height }}
+      >
+        <UserRound size={Math.round(Math.min(width, height) * 0.5)} />
+      </div>
+    );
+  }
+
+  return (
+    <NextImage
+      src={src}
+      alt={alt}
+      width={width}
+      height={height}
+      className={className}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function SiswaPage() {
   const [students, setStudents] = useState<Siswa[]>([]);
   const [classes, setClasses] = useState<Kelas[]>([]);
@@ -235,100 +277,166 @@ export default function SiswaPage() {
     const availW = A4_W - MARGIN * 2;
     const availH = A4_H - MARGIN * 2;
 
+    // Ubah gambar & canvas (ApexCharts) menjadi data URL before snapshot,
+    // agar html-to-image tidak perlu fetch ulang / serialize canvas (sumber error).
+    // Yang gagal disembunyikan supaya render tidak gagal total.
+    const prepareForSnapshot = async (el: HTMLElement) => {
+      type RestoreEntry =
+        | { type: "img"; node: HTMLImageElement; src: string | null; srcset: string | null; hidden?: boolean }
+        | { type: "canvas"; node: HTMLElement; canvas?: HTMLCanvasElement; hidden?: boolean };
+      const restore: RestoreEntry[] = [];
+
+      // 1) Canvas ApexCharts → ganti dengan <img> data URL (canvas same-origin, toDataURL aman).
+      const canvases = Array.from(el.querySelectorAll("canvas")) as HTMLCanvasElement[];
+      for (const canvas of canvases) {
+        try {
+          if (canvas.width === 0 || canvas.height === 0) continue;
+          const dataUrlCanvas = canvas.toDataURL("image/png");
+          const parent = canvas.parentElement;
+          if (!parent) continue;
+          const replacement = document.createElement("img");
+          replacement.src = dataUrlCanvas;
+          replacement.style.cssText = canvas.style.cssText;
+          replacement.setAttribute("width", String(canvas.width));
+          replacement.setAttribute("height", String(canvas.height));
+          parent.insertBefore(replacement, canvas);
+          restore.push({ type: "canvas", node: replacement, canvas });
+          canvas.style.display = "none";
+        } catch {
+          // Canvas tainted / error → sembunyikan agar render tetap jalan.
+          canvas.style.display = "none";
+          restore.push({ type: "canvas", node: canvas, hidden: true });
+        }
+      }
+
+      // 2) <img> → inline jadi data URL (same-origin via canvas, cross-origin via fetch CORS).
+      const imgs = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
+      for (const img of imgs) {
+        const originalSrc = img.getAttribute("src") || img.currentSrc || "";
+        if (!originalSrc) continue;
+        try {
+          let dataUrlImg: string | null = null;
+          if (originalSrc.startsWith("data:")) {
+            dataUrlImg = originalSrc;
+          } else {
+            // Coba render via canvas (bekerja untuk gambar same-origin & data URL).
+            try {
+              const c = document.createElement("canvas");
+              c.width = img.naturalWidth || img.width;
+              c.height = img.naturalHeight || img.height;
+              if (c.width > 0 && c.height > 0) {
+                const ctx = c.getContext("2d");
+                if (ctx) {
+                  ctx.drawImage(img, 0, 0);
+                  dataUrlImg = c.toDataURL("image/png");
+                }
+              }
+            } catch {
+              dataUrlImg = null;
+            }
+
+            // Jika canvas gagal (cross-origin tanpa CORS), coba fetch CORS.
+            if (!dataUrlImg) {
+              const res = await fetch(originalSrc, { mode: "cors" });
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const blob = await res.blob();
+              dataUrlImg = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(String(reader.result));
+                reader.onerror = () => reject(new Error("FileReader error"));
+                reader.readAsDataURL(blob);
+              });
+            }
+          }
+
+          if (!dataUrlImg) throw new Error("no data");
+          restore.push({ type: "img", node: img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset") });
+          img.removeAttribute("srcset");
+          img.src = dataUrlImg;
+          await new Promise<void>((resolve) => {
+            if (img.complete) return resolve();
+            img.addEventListener("load", () => resolve(), { once: true });
+            img.addEventListener("error", () => resolve(), { once: true });
+            setTimeout(() => resolve(), 1500);
+          });
+        } catch {
+          // Gagal (CORS/404 dll) — sembunyikan gambar agar render sukses.
+          restore.push({ type: "img", node: img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), hidden: true });
+          img.style.visibility = "hidden";
+        }
+      }
+
+      return () => {
+        for (const r of restore) {
+          if (r.type === "img") {
+            if (r.src != null) r.node.setAttribute("src", r.src);
+            if (r.srcset != null) r.node.setAttribute("srcset", r.srcset);
+            if (r.hidden) r.node.style.visibility = "";
+          } else if (r.type === "canvas") {
+            if (r.canvas) {
+              // Hapus <img> pengganti & tampilkan kembali canvas asli.
+              r.node.remove();
+              r.canvas.style.display = "";
+            } else if (r.hidden) {
+              r.node.style.display = "";
+            }
+          }
+        }
+      };
+    };
+
+    const pages: string[] = [];
+
     try {
       const pageElements = Array.from(printRef.current.children) as HTMLElement[];
+
+      for (let i = 0; i < pageElements.length; i++) {
+        const el = pageElements[i];
+        el.classList.add("pdf-a4-page");
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+        await new Promise((r) => setTimeout(r, 60));
+
+        const undo = await prepareForSnapshot(el);
+        let dataUrl: string | null = null;
+        try {
+          dataUrl = await toPng(el, {
+            pixelRatio: 2,
+            backgroundColor: "#ffffff",
+          });
+        } catch (pngErr) {
+          console.error(`Gagal render halaman ${i + 1}:`, pngErr);
+          dataUrl = null;
+        } finally {
+          undo();
+          el.classList.remove("pdf-a4-page");
+        }
+
+        if (!dataUrl) continue; // Lewati halaman yang gagal, jangan abort total.
+        pages.push(dataUrl);
+      }
+
+      if (pages.length === 0) {
+        // Seluruh render gagal → fallback ke mode cetak browser (CSS @media print sudah siap).
+        showToast("Render otomatis gagal, membuka mode cetak browser.", "error");
+        window.print();
+        return;
+      }
+
       const pdf = new jsPDF({
         orientation: "portrait",
         unit: "mm",
         format: "a4",
       });
 
-      for (let i = 0; i < pageElements.length; i++) {
-        const el = pageElements[i];
-
-        // Paksa elemen ber-rasio A4 (794x1123px @96dpi) sesaat, agar gambar tidak distorsi
-        el.classList.add("pdf-a4-page");
-        // Tunggu layout settle (reflow + paint) sebelum render agar tinggi terukur benar
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
-        await new Promise((r) => setTimeout(r, 60));
-
-        let dataUrl: string;
-        try {
-          // Inline semua <img> menjadi data URL sebelum toPng, agar html-to-image
-          // tidak perlu fetch ulang (sumber error 'Event error'). Yang gagal
-          // di-fetch disembunyikan supaya render tidak gagal total.
-          const imgs = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
-          type ImgRestore = { img: HTMLImageElement; src: string | null; srcset: string | null; hidden?: boolean };
-          const restore: ImgRestore[] = [];
-          for (const img of imgs) {
-            const originalSrc = img.getAttribute("src") || "";
-            if (!originalSrc) continue;
-            try {
-              let dataUrlImg: string;
-              if (originalSrc.startsWith("data:")) {
-                dataUrlImg = originalSrc;
-              } else {
-                const res = await fetch(originalSrc, { mode: "cors" });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const blob = await res.blob();
-                dataUrlImg = await new Promise<string>((resolve, reject) => {
-                  const reader = new FileReader();
-                  reader.onloadend = () => resolve(String(reader.result));
-                  reader.onerror = () => reject(new Error("FileReader error"));
-                  reader.readAsDataURL(blob);
-                });
-              }
-              restore.push({ img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset") });
-              img.removeAttribute("srcset");
-              img.src = dataUrlImg;
-              await new Promise<void>((resolve) => {
-                if (img.complete) return resolve();
-                img.addEventListener("load", () => resolve(), { once: true });
-                img.addEventListener("error", () => resolve(), { once: true });
-                setTimeout(() => resolve(), 1500);
-              });
-            } catch {
-              // Gagal fetch (CORS/404 dll) — sembunyikan gambar agar render sukses
-              restore.push({ img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), hidden: true });
-              img.style.visibility = "hidden";
-            }
-          }
-
-          try {
-            dataUrl = await toPng(el, {
-              pixelRatio: 2,
-              backgroundColor: "#ffffff",
-              cacheBust: true,
-              skipFonts: true,
-              // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
-              height: el.scrollHeight,
-              style: { maxHeight: "none", overflow: "visible" },
-            });
-          } finally {
-            // Kembalikan src/srcset asli & visibilitas gambar
-            for (const r of restore) {
-              if (r.src !== null) r.img.setAttribute("src", r.src);
-              if (r.srcset !== null) r.img.setAttribute("srcset", r.srcset);
-              if (r.hidden) r.img.style.visibility = "";
-            }
-          }
-        } finally {
-          el.classList.remove("pdf-a4-page");
-        }
-
-        if (i > 0) {
-          pdf.addPage("a4", "portrait");
-        }
-
-        // Hitung ukuran proporsional (contain) memakai rasio intrinsik gambar
-        const props = pdf.getImageProperties(dataUrl);
+      for (let i = 0; i < pages.length; i++) {
+        if (i > 0) pdf.addPage("a4", "portrait");
+        const props = pdf.getImageProperties(pages[i]);
         const ratio = Math.min(availW / props.width, availH / props.height);
         const drawW = props.width * ratio;
         const drawH = props.height * ratio;
         const x = (A4_W - drawW) / 2;
         const y = (A4_H - drawH) / 2;
-
-        pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
+        pdf.addImage(pages[i], "PNG", x, y, drawW, drawH, undefined, "FAST");
       }
 
       const suffix = getPeriodFileSuffix(period);
@@ -337,7 +445,13 @@ export default function SiswaPage() {
       setDownloadSuccessFile(fileName);
     } catch (err) {
       console.error("Gagal mendownload PDF:", err);
-      showToast("Gagal mendownload PDF. Silakan coba lagi.", "error");
+      // Fallback terakhir: mode cetak browser sehingga pengguna tetap bisa menyimpan rapor.
+      try {
+        window.print();
+      } catch {
+        /* noop */
+      }
+      showToast("Gagal mendownload PDF. Mode cetak browser dibuka sebagai cadangan.", "error");
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -1873,19 +1987,14 @@ export default function SiswaPage() {
                   className="bg-white border border-zinc-200 rounded-xl p-5 hover:border-strong-blue/40 shadow-sm hover:shadow-lg hover:-translate-y-1 active:scale-[0.96] active:translate-y-0 transition-all duration-200 flex flex-col justify-between h-48 group relative cursor-pointer"
                 >
                   <div className="flex gap-4 items-start">
-                    {student.foto_url ? (
-                      <NextImage 
-                        src={student.foto_url} 
-                        alt={student.nama_lengkap} 
-                        width={56}
-                        height={56}
-                        className="w-14 h-14 rounded-lg object-cover bg-zinc-100 border border-zinc-200"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 rounded-lg bg-strong-blue/10 text-strong-blue border border-zinc-200 flex items-center justify-center">
-                        <UserRound size={28} />
-                      </div>
-                    )}
+                    <PhotoWithFallback
+                      src={student.foto_url}
+                      alt={student.nama_lengkap}
+                      width={56}
+                      height={56}
+                      className="w-14 h-14 rounded-lg object-cover bg-zinc-100 border border-zinc-200"
+                      fallbackClassName="w-14 h-14 rounded-lg border border-zinc-200"
+                    />
                     
                     <div className="space-y-1">
                       <h3 className="font-bold text-zinc-900 text-sm tracking-tight line-clamp-1 group-hover:text-strong-blue transition-colors">
@@ -2078,12 +2187,13 @@ export default function SiswaPage() {
                           className="relative group cursor-zoom-in overflow-hidden rounded-2xl border-2 border-mustard shadow-md animate-fade-in shrink-0"
                           title="Klik untuk memperbesar foto"
                         >
-                          <NextImage 
-                            src={selectedStudent.foto_url} 
-                            alt={selectedStudent.nama_lengkap} 
+                          <PhotoWithFallback
+                            src={selectedStudent.foto_url}
+                            alt={selectedStudent.nama_lengkap}
                             width={96}
                             height={96}
                             className="w-24 h-24 object-cover group-hover:scale-110 transition-transform duration-300"
+                            fallbackClassName="w-24 h-24"
                           />
                           <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-extrabold tracking-wider uppercase">
                             Zoom
@@ -2627,19 +2737,14 @@ export default function SiswaPage() {
                           {/* Student Identity Row */}
                           <div className="grid grid-cols-12 gap-4 items-center">
                             <div className="col-span-3 flex justify-center">
-                              {selectedStudent.foto_url ? (
-                                <NextImage 
-                                  src={selectedStudent.foto_url} 
-                                  alt={selectedStudent.nama_lengkap} 
-                                  width={96}
-                                  height={96}
-                                  className="w-24 h-24 rounded-xl object-cover border-2 border-zinc-200 print-border bg-zinc-50"
-                                />
-                              ) : (
-                                <div className="w-24 h-24 rounded-xl bg-strong-blue/10 text-strong-blue border-2 border-zinc-200 print-border flex items-center justify-center">
-                                  <UserRound size={48} />
-                                </div>
-                              )}
+                              <PhotoWithFallback
+                                src={selectedStudent.foto_url}
+                                alt={selectedStudent.nama_lengkap}
+                                width={96}
+                                height={96}
+                                className="w-24 h-24 rounded-xl object-cover border-2 border-zinc-200 print-border bg-zinc-50"
+                                fallbackClassName="w-24 h-24 rounded-xl border-2 border-zinc-200 print-border"
+                              />
                             </div>
 
                             <div className="col-span-9 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
@@ -3224,12 +3329,13 @@ export default function SiswaPage() {
             
             {/* Large Photo Wrapper */}
             <div className="bg-white p-2 rounded-3xl border-2 border-mustard shadow-2xl">
-              <NextImage 
-                src={showPhotoModal} 
-                alt="Foto Siswa" 
+              <PhotoWithFallback
+                src={showPhotoModal}
+                alt="Foto Siswa"
                 width={500}
                 height={500}
                 className="max-w-full max-h-[70vh] rounded-2xl object-contain shadow-inner"
+                fallbackClassName="w-32 h-32 rounded-2xl"
               />
             </div>
           </div>
