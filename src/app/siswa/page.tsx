@@ -1386,7 +1386,7 @@ export default function SiswaPage() {
     dataLabels: {
       enabled: true,
       textAnchor: "start" as const,
-      offsetX: 6,
+      offsetX: 4,
       style: {
         colors: [
           (function ({ value }: { value: number }) {
@@ -1426,7 +1426,7 @@ export default function SiswaPage() {
     },
     grid: {
       borderColor: "#e2e8f0",
-      padding: { top: 0, right: 35, bottom: 0, left: 10 },
+      padding: { top: 0, right: 60, bottom: 0, left: 10 },
       xaxis: { lines: { show: true } }
     }
   };
