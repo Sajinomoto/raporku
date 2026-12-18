@@ -1477,7 +1477,7 @@ export default function SiswaPage() {
 
   const hasGrades = reportGrades.length > 0;
   const hasAggregated = aggregatedGrades.length > 0;
-  const dynamicBarHeight = Math.max(240, (hasAggregated ? aggregatedGrades.length : reportGrades.length) * 20);
+  const dynamicBarHeight = Math.max(160, (hasAggregated ? aggregatedGrades.length : reportGrades.length) * 26 + 40);
 
   // Chart configuration: Horizontal Bar (aggregated per subject)
   const barChartOptions = {
@@ -1490,7 +1490,7 @@ export default function SiswaPage() {
     plotOptions: {
       bar: {
         horizontal: true,
-        barHeight: "45%",
+        barHeight: "55%",
         borderRadius: 3,
         dataLabels: {
           position: "top",
@@ -2831,7 +2831,7 @@ export default function SiswaPage() {
                                       options={barChartOptions} 
                                       series={barChartSeries} 
                                       type="bar" 
-                                      height={135} 
+                                      height={dynamicBarHeight} 
                                     />
                                   </div>
                                 ) : (
