@@ -313,7 +313,20 @@ export default function SiswaPage() {
       const imgs = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
       for (const img of imgs) {
         const originalSrc = img.getAttribute("src") || img.currentSrc || "";
-        if (!originalSrc) continue;
+        // Gambar tanpa src atau sudah rusak (naturalWidth 0) tidak bisa di-embed
+        // dan memicu onerror di html-to-image. Hapus dari snapshot agar halaman tetap rapi.
+        const isBroken = !originalSrc || (img.complete && img.naturalWidth === 0);
+        if (isBroken) {
+          restore.push({
+            type: "img",
+            node: img,
+            src: img.getAttribute("src"),
+            srcset: img.getAttribute("srcset"),
+            removed: { parent: img.parentNode as Node, next: img.nextSibling },
+          });
+          img.remove();
+          continue;
+        }
         try {
           let dataUrlImg: string | null = null;
           if (originalSrc.startsWith("data:")) {
@@ -413,6 +426,10 @@ export default function SiswaPage() {
           dataUrl = await toPng(el, {
             pixelRatio: 2,
             backgroundColor: "#ffffff",
+            // Jika satu <img> gagal di-embed (mis. foto cross-origin tanpa CORS),
+            // html-to-image memanggil onerror -> reject(Event) -> SELURUH halaman batal.
+            // Handler ini mengubah kegagalan itu menjadi resolve agar halaman tetap jadi.
+            onImageErrorHandler: () => null,
           });
         } catch (pngErr) {
           console.error(`Gagal render halaman ${i + 1}:`, pngErr);
