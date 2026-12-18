@@ -282,7 +282,7 @@ export default function SiswaPage() {
     // Yang gagal disembunyikan supaya render tidak gagal total.
     const prepareForSnapshot = async (el: HTMLElement) => {
       type RestoreEntry =
-        | { type: "img"; node: HTMLImageElement; src: string | null; srcset: string | null; hidden?: boolean }
+        | { type: "img"; node: HTMLImageElement; src: string | null; srcset: string | null; hidden?: boolean; removed?: { parent: Node; next: Node | null } }
         | { type: "canvas"; node: HTMLElement; canvas?: HTMLCanvasElement; hidden?: boolean };
       const restore: RestoreEntry[] = [];
 
@@ -360,15 +360,26 @@ export default function SiswaPage() {
             setTimeout(() => resolve(), 1500);
           });
         } catch {
-          // Gagal (CORS/404 dll) — sembunyikan gambar agar render sukses.
-          restore.push({ type: "img", node: img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), hidden: true });
-          img.style.visibility = "hidden";
+          // Gagal (CORS/404 dll) — hapus gambar dari DOM agar html-to-image tidak
+          // memproses <img> yang dalam state error (yang membatalkan render halaman).
+          restore.push({
+            type: "img",
+            node: img,
+            src: img.getAttribute("src"),
+            srcset: img.getAttribute("srcset"),
+            removed: { parent: img.parentNode as Node, next: img.nextSibling },
+          });
+          img.remove();
         }
       }
 
       return () => {
         for (const r of restore) {
           if (r.type === "img") {
+            if (r.removed) {
+              // Kembalikan <img> yang sempat dihapus ke posisi aslinya.
+              r.removed.parent.insertBefore(r.node, r.removed.next);
+            }
             if (r.src != null) r.node.setAttribute("src", r.src);
             if (r.srcset != null) r.node.setAttribute("srcset", r.srcset);
             if (r.hidden) r.node.style.visibility = "";
@@ -2737,14 +2748,11 @@ export default function SiswaPage() {
                           {/* Student Identity Row */}
                           <div className="grid grid-cols-12 gap-4 items-center">
                             <div className="col-span-3 flex justify-center">
-                              <PhotoWithFallback
-                                src={selectedStudent.foto_url}
-                                alt={selectedStudent.nama_lengkap}
-                                width={96}
-                                height={96}
-                                className="w-24 h-24 rounded-xl object-cover border-2 border-zinc-200 print-border bg-zinc-50"
-                                fallbackClassName="w-24 h-24 rounded-xl border-2 border-zinc-200 print-border"
-                              />
+                              {/* Foto siswa dinonaktifkan sementara di rapor (opsi A): selalu placeholder
+                                  agar foto lintas-origin tak membatalkan render halaman 1 PDF. */}
+                              <div className="w-24 h-24 rounded-xl bg-strong-blue/10 text-strong-blue border-2 border-zinc-200 print-border flex items-center justify-center shrink-0">
+                                <UserRound size={48} />
+                              </div>
                             </div>
 
                             <div className="col-span-9 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
