@@ -37,6 +37,8 @@ import {
   Download,
   Loader2
 } from "lucide-react";
+import { toSvg } from "html-to-image";
+import jsPDF from "jspdf";
 
 // Dynamically import ReactApexChart to prevent SSR window error
 const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
@@ -256,35 +258,150 @@ export default function SiswaPage() {
 
   const handleDownloadPdf = async (periodOverride?: ReportPeriod) => {
     if (!selectedStudent || !printRef.current) return;
+    const period = periodOverride ?? reportPeriod;
     setIsGeneratingPdf(true);
     setShowDownloadMenu(false);
 
-    // Terapkan periode yang dipilih dulu, lalu tunggu re-render DOM sebelum membuka dialog cetak.
+    // Terapkan periode dulu & tunggu re-render DOM sebelum render PDF
     if (periodOverride) {
       setReportPeriod(periodOverride);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+      await new Promise((r) => setTimeout(r, 60));
     }
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
-    await new Promise((r) => setTimeout(r, 120));
 
-    const prevTitle = document.title;
-    const suffix = getPeriodFileSuffix(reportPeriod);
-    // Nama file "Save as PDF" mengikuti document.title.
-    document.title = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku${suffix ? `-${suffix}` : ""}`;
+    // Ukuran A4 (mm) & margin agar output proporsional dan siap cetak
+    const A4_W = 210;
+    const A4_H = 297;
+    const MARGIN = 8;
+    const availW = A4_W - MARGIN * 2;
+    const availH = A4_H - MARGIN * 2;
 
-    const restoreTitle = () => {
-      document.title = prevTitle;
-      window.removeEventListener("afterprint", restoreTitle);
-    };
-    window.addEventListener("afterprint", restoreTitle);
+    // Konversi data:image/svg+xml -> data:image/png memakai <canvas> sendiri,
+    // sehingga kegagalan decode bisa ditangkap (tidak melempar Event liar).
+    const svgToPng = (svgUrl: string, w: number, h: number): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext("2d");
+            if (!ctx) return reject(new Error("no 2d context"));
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(c.toDataURL("image/png"));
+          } catch (e) {
+            reject(e);
+          }
+        };
+        img.onerror = () => reject(new Error("svg decode gagal"));
+        img.src = svgUrl;
+      });
 
     try {
-      // Unduhan rapor memakai dialog cetak browser (Simpan sebagai PDF).
-      // CSS @media print di halaman ini sudah mengatur 2 halaman A4 (page-break).
-      window.print();
+      const pageElements = Array.from(printRef.current.children) as HTMLElement[];
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+      });
+
+      for (let i = 0; i < pageElements.length; i++) {
+        const el = pageElements[i];
+
+        // Paksa elemen ber-rasio A4 (794x1123px @96dpi) sesaat, agar gambar tidak distorsi
+        el.classList.add("pdf-a4-page");
+        // Tunggu layout settle (reflow + paint) sebelum render agar tinggi terukur benar
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+        await new Promise((r) => setTimeout(r, 60));
+
+        let dataUrl: string | null = null;
+        try {
+          // Inline <img> same-origin (logo) jadi data URL agar tidak di-fetch ulang.
+          const imgEls = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
+          const restoreImgs: HTMLImageElement[] = [];
+          for (const img of imgEls) {
+            const src = img.getAttribute("src") || "";
+            if (!src || src.startsWith("data:")) continue;
+            try {
+              const c = document.createElement("canvas");
+              c.width = img.naturalWidth || img.width;
+              c.height = img.naturalHeight || img.height;
+              if (c.width > 0 && c.height > 0) {
+                const ctx = c.getContext("2d");
+                if (ctx) {
+                  ctx.drawImage(img, 0, 0);
+                  const d = c.toDataURL("image/png");
+                  if (d && d !== "data:,") {
+                    restoreImgs.push(img);
+                    img.setAttribute("data-restore-src", src);
+                    img.src = d;
+                    continue;
+                  }
+                }
+              }
+            } catch {
+              /* cross-origin -> di-skip oleh filter */
+            }
+            img.remove();
+          }
+
+          // toSvg TIDAK memanggil createImage(svg) (jalur yang melempar Event),
+          // tetapi embedImages di dalamnya memakai onImageErrorHandler -> jangan reject.
+          const svgUrl = await toSvg(el, {
+            pixelRatio: 2,
+            backgroundColor: "#ffffff",
+            height: el.scrollHeight,
+            style: { maxHeight: "none", overflow: "visible" },
+            onImageErrorHandler: () => null,
+            filter: (node) => {
+              if (node instanceof Element && node.tagName === "IMG") {
+                const s = (node as HTMLImageElement).getAttribute("src") || "";
+                return s.startsWith("data:");
+              }
+              return true;
+            },
+          });
+
+          const w = Math.round(el.scrollWidth);
+          const h = Math.round(el.scrollHeight);
+          dataUrl = await svgToPng(svgUrl, w, h);
+
+          for (const img of restoreImgs) {
+            const orig = img.getAttribute("data-restore-src");
+            if (orig != null) img.setAttribute("src", orig);
+            img.removeAttribute("data-restore-src");
+          }
+        } catch (renderErr) {
+          console.error(`Gagal render halaman ${i + 1}:`, renderErr);
+        } finally {
+          el.classList.remove("pdf-a4-page");
+        }
+
+        if (i > 0) {
+          pdf.addPage("a4", "portrait");
+        }
+
+        if (dataUrl) {
+          // Hitung ukuran proporsional (contain) memakai rasio intrinsik gambar
+          const props = pdf.getImageProperties(dataUrl);
+          const ratio = Math.min(availW / props.width, availH / props.height);
+          const drawW = props.width * ratio;
+          const drawH = props.height * ratio;
+          const x = (A4_W - drawW) / 2;
+          const y = (A4_H - drawH) / 2;
+          pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
+        }
+      }
+
+      const suffix = getPeriodFileSuffix(period);
+      const fileName = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku${suffix ? `-${suffix}` : ""}.pdf`;
+      pdf.save(fileName);
     } catch (err) {
-      restoreTitle();
-      console.error("Gagal membuka dialog cetak:", err);
-      showToast("Gagal membuka dialog cetak rapor. Silakan coba lagi.", "error");
+      console.error("Gagal mendownload PDF:", err);
+      showToast("Gagal mendownload PDF. Silakan coba lagi.", "error");
     } finally {
       setIsGeneratingPdf(false);
     }
