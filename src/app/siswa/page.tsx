@@ -277,208 +277,49 @@ export default function SiswaPage() {
     const availW = A4_W - MARGIN * 2;
     const availH = A4_H - MARGIN * 2;
 
-    // Ubah gambar & canvas (ApexCharts) menjadi data URL before snapshot,
-    // agar html-to-image tidak perlu fetch ulang / serialize canvas (sumber error).
-    // Yang gagal disembunyikan supaya render tidak gagal total.
-    const prepareForSnapshot = async (el: HTMLElement) => {
-      type RestoreEntry =
-        | { type: "img"; node: HTMLImageElement; src: string | null; srcset: string | null; hidden?: boolean; removed?: { parent: Node; next: Node | null } }
-        | { type: "canvas"; node: HTMLElement; canvas?: HTMLCanvasElement; hidden?: boolean };
-      const restore: RestoreEntry[] = [];
-
-      // 1) Canvas ApexCharts → ganti dengan <img> data URL (canvas same-origin, toDataURL aman).
-      const canvases = Array.from(el.querySelectorAll("canvas")) as HTMLCanvasElement[];
-      for (const canvas of canvases) {
-        try {
-          if (canvas.width === 0 || canvas.height === 0) continue;
-          const dataUrlCanvas = canvas.toDataURL("image/png");
-          const parent = canvas.parentElement;
-          if (!parent) continue;
-          const replacement = document.createElement("img");
-          replacement.src = dataUrlCanvas;
-          replacement.style.cssText = canvas.style.cssText;
-          replacement.setAttribute("width", String(canvas.width));
-          replacement.setAttribute("height", String(canvas.height));
-          parent.insertBefore(replacement, canvas);
-          restore.push({ type: "canvas", node: replacement, canvas });
-          canvas.style.display = "none";
-        } catch {
-          // Canvas tainted / error → sembunyikan agar render tetap jalan.
-          canvas.style.display = "none";
-          restore.push({ type: "canvas", node: canvas, hidden: true });
-        }
-      }
-
-      // 2) <img> → inline jadi data URL (same-origin via canvas, cross-origin via fetch CORS).
-      const imgs = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
-      for (const img of imgs) {
-        const originalSrc = img.getAttribute("src") || img.currentSrc || "";
-        // Gambar tanpa src atau sudah rusak (naturalWidth 0) tidak bisa di-embed
-        // dan memicu onerror di html-to-image. Hapus dari snapshot agar halaman tetap rapi.
-        const isBroken = !originalSrc || (img.complete && img.naturalWidth === 0);
-        if (isBroken) {
-          restore.push({
-            type: "img",
-            node: img,
-            src: img.getAttribute("src"),
-            srcset: img.getAttribute("srcset"),
-            removed: { parent: img.parentNode as Node, next: img.nextSibling },
-          });
-          img.remove();
-          continue;
-        }
-        try {
-          let dataUrlImg: string | null = null;
-          if (originalSrc.startsWith("data:")) {
-            dataUrlImg = originalSrc;
-          } else {
-            // Coba render via canvas (bekerja untuk gambar same-origin & data URL).
-            try {
-              const c = document.createElement("canvas");
-              c.width = img.naturalWidth || img.width;
-              c.height = img.naturalHeight || img.height;
-              if (c.width > 0 && c.height > 0) {
-                const ctx = c.getContext("2d");
-                if (ctx) {
-                  ctx.drawImage(img, 0, 0);
-                  dataUrlImg = c.toDataURL("image/png");
-                }
-              }
-            } catch {
-              dataUrlImg = null;
-            }
-
-            // Jika canvas gagal (cross-origin tanpa CORS), coba fetch CORS.
-            if (!dataUrlImg) {
-              const res = await fetch(originalSrc, { mode: "cors" });
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              const blob = await res.blob();
-              dataUrlImg = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(String(reader.result));
-                reader.onerror = () => reject(new Error("FileReader error"));
-                reader.readAsDataURL(blob);
-              });
-            }
-          }
-
-          if (!dataUrlImg) throw new Error("no data");
-          restore.push({ type: "img", node: img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset") });
-          img.removeAttribute("srcset");
-          img.src = dataUrlImg;
-          await new Promise<void>((resolve) => {
-            if (img.complete) return resolve();
-            img.addEventListener("load", () => resolve(), { once: true });
-            img.addEventListener("error", () => resolve(), { once: true });
-            setTimeout(() => resolve(), 1500);
-          });
-        } catch {
-          // Gagal (CORS/404 dll) — hapus gambar dari DOM agar html-to-image tidak
-          // memproses <img> yang dalam state error (yang membatalkan render halaman).
-          restore.push({
-            type: "img",
-            node: img,
-            src: img.getAttribute("src"),
-            srcset: img.getAttribute("srcset"),
-            removed: { parent: img.parentNode as Node, next: img.nextSibling },
-          });
-          img.remove();
-        }
-      }
-
-      return () => {
-        for (const r of restore) {
-          if (r.type === "img") {
-            if (r.removed) {
-              // Kembalikan <img> yang sempat dihapus ke posisi aslinya.
-              r.removed.parent.insertBefore(r.node, r.removed.next);
-            }
-            if (r.src != null) r.node.setAttribute("src", r.src);
-            if (r.srcset != null) r.node.setAttribute("srcset", r.srcset);
-            if (r.hidden) r.node.style.visibility = "";
-          } else if (r.type === "canvas") {
-            if (r.canvas) {
-              // Hapus <img> pengganti & tampilkan kembali canvas asli.
-              r.node.remove();
-              r.canvas.style.display = "";
-            } else if (r.hidden) {
-              r.node.style.display = "";
-            }
-          }
-        }
-      };
-    };
-
-    const pages: string[] = [];
-
     try {
       const pageElements = Array.from(printRef.current.children) as HTMLElement[];
-
-      for (let i = 0; i < pageElements.length; i++) {
-        const el = pageElements[i];
-        el.classList.add("pdf-a4-page");
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
-        await new Promise((r) => setTimeout(r, 60));
-
-        const undo = await prepareForSnapshot(el);
-        let dataUrl: string | null = null;
-        try {
-          dataUrl = await toPng(el, {
-            pixelRatio: 2,
-            backgroundColor: "#ffffff",
-            // Jangan biarkan html-to-image meng-embed ulang <img> non-data (http/cross-origin):
-            // fetch-nya gagal CORS lalu src jadi "" -> browser fire `error` -> Promise reject(Event)
-            // di createImage(svg) (util.js) yang TIDAK dilalukan onImageErrorHandler.
-            // Karena gambar yang valid sudah kita ubah jadi data: URL di prepareForSnapshot,
-            // cukup keluarkan semua <img> non-data + <canvas> dari klon.
-            filter: (node) => {
-              if (!(node instanceof Element)) return true;
-              if (node.tagName === "CANVAS") return false;
-              if (node.tagName === "IMG") {
-                const src = (node as HTMLImageElement).getAttribute("src") || "";
-                return src.startsWith("data:");
-              }
-              return true;
-            },
-            // Jika satu <img> gagal di-embed (mis. foto cross-origin tanpa CORS),
-            // html-to-image memanggil onerror -> reject(Event) -> SELURUH halaman batal.
-            // Handler ini mengubah kegagalan itu menjadi resolve agar halaman tetap jadi.
-            onImageErrorHandler: () => null,
-          });
-        } catch (pngErr) {
-          console.error(`Gagal render halaman ${i + 1}:`, pngErr);
-          dataUrl = null;
-        } finally {
-          undo();
-          el.classList.remove("pdf-a4-page");
-        }
-
-        if (!dataUrl) continue; // Lewati halaman yang gagal, jangan abort total.
-        pages.push(dataUrl);
-      }
-
-      if (pages.length === 0) {
-        // Seluruh render gagal → fallback ke mode cetak browser (CSS @media print sudah siap).
-        showToast("Render otomatis gagal, membuka mode cetak browser.", "error");
-        window.print();
-        return;
-      }
-
       const pdf = new jsPDF({
         orientation: "portrait",
         unit: "mm",
         format: "a4",
       });
 
-      for (let i = 0; i < pages.length; i++) {
-        if (i > 0) pdf.addPage("a4", "portrait");
-        const props = pdf.getImageProperties(pages[i]);
+      for (let i = 0; i < pageElements.length; i++) {
+        const el = pageElements[i];
+
+        // Paksa elemen ber-rasio A4 (794x1123px @96dpi) sesaat, agar gambar tidak distorsi
+        el.classList.add("pdf-a4-page");
+        // Tunggu layout settle (reflow + paint) sebelum render agar tinggi terukur benar
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+        await new Promise((r) => setTimeout(r, 60));
+
+        let dataUrl: string;
+        try {
+          dataUrl = await toPng(el, {
+            pixelRatio: 2,
+            backgroundColor: "#ffffff",
+            // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
+            height: el.scrollHeight,
+            style: { maxHeight: "none", overflow: "visible" },
+          });
+        } finally {
+          el.classList.remove("pdf-a4-page");
+        }
+
+        if (i > 0) {
+          pdf.addPage("a4", "portrait");
+        }
+
+        // Hitung ukuran proporsional (contain) memakai rasio intrinsik gambar
+        const props = pdf.getImageProperties(dataUrl);
         const ratio = Math.min(availW / props.width, availH / props.height);
         const drawW = props.width * ratio;
         const drawH = props.height * ratio;
         const x = (A4_W - drawW) / 2;
         const y = (A4_H - drawH) / 2;
-        pdf.addImage(pages[i], "PNG", x, y, drawW, drawH, undefined, "FAST");
+
+        pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
       }
 
       const suffix = getPeriodFileSuffix(period);
@@ -487,13 +328,7 @@ export default function SiswaPage() {
       setDownloadSuccessFile(fileName);
     } catch (err) {
       console.error("Gagal mendownload PDF:", err);
-      // Fallback terakhir: mode cetak browser sehingga pengguna tetap bisa menyimpan rapor.
-      try {
-        window.print();
-      } catch {
-        /* noop */
-      }
-      showToast("Gagal mendownload PDF. Mode cetak browser dibuka sebagai cadangan.", "error");
+      showToast("Gagal mendownload PDF. Silakan coba lagi.", "error");
     } finally {
       setIsGeneratingPdf(false);
     }
