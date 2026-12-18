@@ -254,12 +254,36 @@ export default function SiswaPage() {
 
         let dataUrl: string;
         try {
+          // Pastikan semua <img> di elemen selesai dimuat sebelum render
+          const imgs = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
+          await Promise.all(
+            imgs.map((img) => {
+              if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+              return new Promise<void>((resolve) => {
+                const done = () => resolve();
+                img.addEventListener("load", done, { once: true });
+                img.addEventListener("error", done, { once: true });
+                setTimeout(done, 1500);
+              });
+            })
+          );
+
           dataUrl = await toPng(el, {
             pixelRatio: 2,
             backgroundColor: "#ffffff",
+            cacheBust: true,
+            skipFonts: true,
             // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
             height: el.scrollHeight,
             style: { maxHeight: "none", overflow: "visible" },
+            // Lewati gambar yang gagal dimuat agar tidak menggagalkan seluruh render
+            filter: (node) => {
+              if (node instanceof Element && node.tagName === "IMG") {
+                const img = node as HTMLImageElement;
+                return img.complete && img.naturalWidth > 0;
+              }
+              return true;
+            },
           });
         } finally {
           el.classList.remove("pdf-a4-page");
@@ -2918,9 +2942,15 @@ export default function SiswaPage() {
                           ) : (
                             <div className="bg-zinc-50 border border-zinc-200 print-card rounded-xl p-4 space-y-1.5">
                               <h4 className="text-[11px] font-bold text-strong-blue print-text tracking-wide border-b border-zinc-200 print-border pb-1 uppercase">CATATAN{reportPeriod.mode !== "all" && <span className="text-[9px] text-zinc-400 font-medium normal-case ml-1">(total)</span>}</h4>
-                              <p className="text-xs text-zinc-700 print-text leading-relaxed italic">
-                                "{studentNote?.catatan}"
-                              </p>
+                              {studentNote?.catatan && studentNote.catatan.trim() ? (
+                                <p className="text-xs text-zinc-700 print-text leading-relaxed italic">
+                                  &ldquo;{studentNote.catatan}&rdquo;
+                                </p>
+                              ) : (
+                                <p className="text-xs text-zinc-500 print-text-muted leading-relaxed italic">
+                                  Tidak ada catatan.
+                                </p>
+                              )}
                             </div>
                           )}
                         </div>
