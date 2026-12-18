@@ -1364,6 +1364,14 @@ export default function SiswaPage() {
   const hasAggregated = aggregatedGrades.length > 0;
   const dynamicBarHeight = Math.max(160, (hasAggregated ? aggregatedGrades.length : reportGrades.length) * 26 + 40);
 
+  // Batas sumbu X dinamis: ikut nilai tertinggi + margin agar bar tidak
+  // memanjang mentok tepi kanan (label nilai di ujung bar tetap terlihat).
+  const barDataValues = hasAggregated
+    ? aggregatedGrades.map(g => g.rataRata)
+    : reportGrades.map(g => g.skor);
+  const maxBarValue = barDataValues.length > 0 ? Math.max(...barDataValues) : 100;
+  const dynamicBarMax = Math.min(100, Math.max(50, Math.ceil((maxBarValue + 8) / 5) * 5));
+
   // Chart configuration: Horizontal Bar (aggregated per subject)
   const barChartOptions = {
     chart: {
@@ -1405,7 +1413,7 @@ export default function SiswaPage() {
         ? aggregatedGrades.map(g => cleanSubjectName(g.nama_mapel))
         : reportGrades.map(g => cleanSubjectName(g.nama_mapel)),
       min: 0,
-      max: 100,
+      max: dynamicBarMax,
       tickAmount: 5,
       labels: {
         style: {
@@ -1434,9 +1442,7 @@ export default function SiswaPage() {
   const barChartSeries = [
     {
       name: "Rata-rata Skor",
-      data: hasAggregated
-        ? aggregatedGrades.map(g => g.rataRata)
-        : reportGrades.map(g => g.skor),
+      data: barDataValues,
     }
   ];
 
