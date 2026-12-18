@@ -1373,6 +1373,10 @@ export default function SiswaPage() {
   // sehingga nilai 100 hanya menempati 80% area (ruang kanan untuk label nilai).
   const dynamicBarMax = 125;
 
+  // Warna kategori sama persis dengan Distribusi Nilai
+  const barGradeColor = (score: number) =>
+    score >= 80 ? "#10b981" : score >= 70 ? "#3b82f6" : score >= 60 ? "#f59e0b" : "#ef4444";
+
   // Chart configuration: Horizontal Bar (aggregated per subject)
   const barChartOptions = {
     chart: {
@@ -1384,6 +1388,7 @@ export default function SiswaPage() {
     plotOptions: {
       bar: {
         horizontal: true,
+        distributed: true,
         barHeight: "55%",
         borderRadius: 3,
         dataLabels: {
@@ -1391,7 +1396,7 @@ export default function SiswaPage() {
         }
       }
     },
-    colors: ["#002583"],
+    colors: barDataValues.map(barGradeColor),
     dataLabels: {
       enabled: true,
       textAnchor: "start" as const,
