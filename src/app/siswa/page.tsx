@@ -1369,8 +1369,9 @@ export default function SiswaPage() {
   const barDataValues = hasAggregated
     ? aggregatedGrades.map(g => g.rataRata)
     : reportGrades.map(g => g.skor);
-  const maxBarValue = barDataValues.length > 0 ? Math.max(...barDataValues) : 100;
-  const dynamicBarMax = Math.min(100, Math.max(50, Math.ceil((maxBarValue + 8) / 5) * 5));
+  // Panjang bar diskalakan ke 80% lebar plot: sumbu X berakhir di 125
+  // sehingga nilai 100 hanya menempati 80% area (ruang kanan untuk label nilai).
+  const dynamicBarMax = 125;
 
   // Chart configuration: Horizontal Bar (aggregated per subject)
   const barChartOptions = {
@@ -1416,6 +1417,10 @@ export default function SiswaPage() {
       max: dynamicBarMax,
       tickAmount: 5,
       labels: {
+        formatter: (val: string) => {
+          const n = Number(val);
+          return n > 100 ? "" : n.toString();
+        },
         style: {
           fontWeight: 600,
           colors: ["#475569"],
@@ -2717,7 +2722,7 @@ export default function SiswaPage() {
                               <div className="bg-white border border-zinc-200 rounded-xl p-3 space-y-1 shadow-2xs print-chart-card overflow-hidden">
                                 <h4 className="text-[11px] font-bold text-strong-blue tracking-wide border-b border-zinc-200 pb-1.5 uppercase">NILAI SETIAP MAPEL</h4>
                                 {reportGrades.length > 0 ? (
-                                  <div className="w-full">
+                                  <div className="w-full max-w-[780px] mx-auto">
                                     <ReactApexChart 
                                       options={barChartOptions} 
                                       series={barChartSeries} 
