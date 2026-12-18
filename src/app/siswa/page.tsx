@@ -254,37 +254,64 @@ export default function SiswaPage() {
 
         let dataUrl: string;
         try {
-          // Pastikan semua <img> di elemen selesai dimuat sebelum render
+          // Inline semua <img> menjadi data URL sebelum toPng, agar html-to-image
+          // tidak perlu fetch ulang (sumber error 'Event error'). Yang gagal
+          // di-fetch disembunyikan supaya render tidak gagal total.
           const imgs = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
-          await Promise.all(
-            imgs.map((img) => {
-              if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-              return new Promise<void>((resolve) => {
-                const done = () => resolve();
-                img.addEventListener("load", done, { once: true });
-                img.addEventListener("error", done, { once: true });
-                setTimeout(done, 1500);
-              });
-            })
-          );
-
-          dataUrl = await toPng(el, {
-            pixelRatio: 2,
-            backgroundColor: "#ffffff",
-            cacheBust: true,
-            skipFonts: true,
-            // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
-            height: el.scrollHeight,
-            style: { maxHeight: "none", overflow: "visible" },
-            // Lewati gambar yang gagal dimuat agar tidak menggagalkan seluruh render
-            filter: (node) => {
-              if (node instanceof Element && node.tagName === "IMG") {
-                const img = node as HTMLImageElement;
-                return img.complete && img.naturalWidth > 0;
+          type ImgRestore = { img: HTMLImageElement; src: string | null; srcset: string | null; hidden?: boolean };
+          const restore: ImgRestore[] = [];
+          for (const img of imgs) {
+            const originalSrc = img.getAttribute("src") || "";
+            if (!originalSrc) continue;
+            try {
+              let dataUrlImg: string;
+              if (originalSrc.startsWith("data:")) {
+                dataUrlImg = originalSrc;
+              } else {
+                const res = await fetch(originalSrc, { mode: "cors" });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const blob = await res.blob();
+                dataUrlImg = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(String(reader.result));
+                  reader.onerror = () => reject(new Error("FileReader error"));
+                  reader.readAsDataURL(blob);
+                });
               }
-              return true;
-            },
-          });
+              restore.push({ img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset") });
+              img.removeAttribute("srcset");
+              img.src = dataUrlImg;
+              await new Promise<void>((resolve) => {
+                if (img.complete) return resolve();
+                img.addEventListener("load", () => resolve(), { once: true });
+                img.addEventListener("error", () => resolve(), { once: true });
+                setTimeout(() => resolve(), 1500);
+              });
+            } catch {
+              // Gagal fetch (CORS/404 dll) — sembunyikan gambar agar render sukses
+              restore.push({ img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), hidden: true });
+              img.style.visibility = "hidden";
+            }
+          }
+
+          try {
+            dataUrl = await toPng(el, {
+              pixelRatio: 2,
+              backgroundColor: "#ffffff",
+              cacheBust: true,
+              skipFonts: true,
+              // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
+              height: el.scrollHeight,
+              style: { maxHeight: "none", overflow: "visible" },
+            });
+          } finally {
+            // Kembalikan src/srcset asli & visibilitas gambar
+            for (const r of restore) {
+              if (r.src !== null) r.img.setAttribute("src", r.src);
+              if (r.srcset !== null) r.img.setAttribute("srcset", r.srcset);
+              if (r.hidden) r.img.style.visibility = "";
+            }
+          }
         } finally {
           el.classList.remove("pdf-a4-page");
         }
