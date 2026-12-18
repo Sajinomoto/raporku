@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { parseGradeExcel, validateAndMapRows, bulkInsertGrades, downloadTemplate, validateExcelFile, type ExcelGradeRow } from "@/lib/excel-parser";
 import { SCHOOL_PROFILE } from "@/lib/school-profile";
-import { type ReportPeriod, filterGradesByPeriod, getPeriodLabel, BULAN_ID } from "@/lib/report-period";
+import { type ReportPeriod, filterGradesByPeriod, getPeriodLabel, getPeriodFileSuffix, BULAN_ID } from "@/lib/report-period";
 import dynamic from "next/dynamic";
 import { 
   Users, 
@@ -266,11 +266,23 @@ export default function SiswaPage() {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
     await new Promise((r) => setTimeout(r, 120));
 
+    const prevTitle = document.title;
+    const suffix = getPeriodFileSuffix(reportPeriod);
+    // Nama file "Save as PDF" mengikuti document.title.
+    document.title = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku${suffix ? `-${suffix}` : ""}`;
+
+    const restoreTitle = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+    };
+    window.addEventListener("afterprint", restoreTitle);
+
     try {
       // Unduhan rapor memakai dialog cetak browser (Simpan sebagai PDF).
       // CSS @media print di halaman ini sudah mengatur 2 halaman A4 (page-break).
       window.print();
     } catch (err) {
+      restoreTitle();
       console.error("Gagal membuka dialog cetak:", err);
       showToast("Gagal membuka dialog cetak rapor. Silakan coba lagi.", "error");
     } finally {
