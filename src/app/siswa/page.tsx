@@ -2562,7 +2562,7 @@ export default function SiswaPage() {
                   {/* MODE A4: Multi-Halaman Fisik A4 Terpisah (Strictly 2 Halaman) */}
                     <>
                       {/* HALAMAN 1 */}
-                      <div className="bg-white border border-zinc-200 print:border-none rounded-lg print:rounded-none p-6 print:p-0 space-y-4 print:space-y-2.5 shadow-sm print:shadow-none text-zinc-800 relative min-h-[960px] print:min-h-0 print:h-auto flex flex-col justify-between print-page-break">
+                      <div className="bg-white border border-zinc-200 print:border-none rounded-lg print:rounded-none p-6 print:p-0 space-y-4 print:space-y-2.5 shadow-sm print:shadow-none text-zinc-800 relative min-h-[960px] print:min-h-0 print:h-auto flex flex-col justify-between print:block print-page-break">
                         <div className="space-y-4">
                           {/* Kop Header Rapor */}
                           <div className="flex justify-between items-center border-b-2 print-border pb-3 gap-4">
@@ -2840,7 +2840,6 @@ export default function SiswaPage() {
                         {/* Footer Halaman 1 */}
                         <div className="pt-3 border-t border-zinc-200 print-border flex justify-between items-center text-[9px] text-zinc-400 print-text-muted font-bold uppercase tracking-wider">
                           <span>RAPOR HASIL BELAJAR SISWA • {SCHOOL_PROFILE.namaCabang.toUpperCase()}</span>
-                          <span>Halaman 1 dari 2</span>
                         </div>
                       </div>
 
@@ -2959,7 +2958,6 @@ export default function SiswaPage() {
                           {/* Footer Halaman 2 */}
                           <div className="pt-3 border-t border-zinc-200 print-border flex justify-between items-center text-[9px] text-zinc-400 print-text-muted font-bold uppercase tracking-wider">
                             <span>RAPOR HASIL BELAJAR SISWA • {SCHOOL_PROFILE.namaCabang.toUpperCase()}</span>
-                            <span>Halaman 2 dari 2</span>
                           </div>
                         </div>
                       </div>
