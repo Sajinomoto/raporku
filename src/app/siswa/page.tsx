@@ -296,19 +296,65 @@ export default function SiswaPage() {
 
         let dataUrl: string;
         try {
-          dataUrl = await toPng(el, {
-            pixelRatio: 2,
-            backgroundColor: "#ffffff",
-            // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
-            height: el.scrollHeight,
-            style: { maxHeight: "none", overflow: "visible" },
-            // Jika ada <img> yang gagal di-embed (CORS/404 dll), jangan batalkan render.
-            onImageErrorHandler: (ev) => {
-              const t = (ev as Event)?.target as HTMLImageElement | null;
-              console.warn("[pdf] img gagal di-embed:", t?.src || t?.currentSrc || "(no src)");
-              return null;
-            },
-          });
+          // Sebelum snapshot: ubah semua <img> di dalam halaman jadi data URL.
+          // Ini mencegah html-to-image memuat ulang gambar (sumber reject(Event) di createImage(svg)).
+          // Gambar yang gagal dikonversi disembunyikan/dihapus dari DOM.
+          const imgEls = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
+          const restoreImgs: Array<{ img: HTMLImageElement; src: string | null }> = [];
+          for (const img of imgEls) {
+            const src = img.getAttribute("src") || "";
+            if (!src || src.startsWith("data:")) continue;
+            try {
+              const c = document.createElement("canvas");
+              c.width = img.naturalWidth || img.width;
+              c.height = img.naturalHeight || img.height;
+              if (c.width > 0 && c.height > 0) {
+                const ctx = c.getContext("2d");
+                if (ctx) {
+                  ctx.drawImage(img, 0, 0);
+                  const d = c.toDataURL("image/png");
+                  if (d && d !== "data:,") {
+                    restoreImgs.push({ img, src: img.getAttribute("src") });
+                    img.src = d;
+                    continue;
+                  }
+                }
+              }
+            } catch {
+              /* canvas cross-origin/tinted -> fall through */
+            }
+            // Gagal dikonversi -> hapus dari snapshot supaya tidak memicu img onerror.
+            img.remove();
+          }
+
+          try {
+            dataUrl = await toPng(el, {
+              pixelRatio: 2,
+              backgroundColor: "#ffffff",
+              // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
+              height: el.scrollHeight,
+              style: { maxHeight: "none", overflow: "visible" },
+              // Jika ada <img> yang gagal di-embed (CORS/404 dll), jangan batalkan render.
+              onImageErrorHandler: (ev) => {
+                const t = (ev as Event)?.target as HTMLImageElement | null;
+                console.warn("[pdf] img gagal di-embed:", t?.src || t?.currentSrc || "(no src)");
+                return null;
+              },
+              // Jangan pernah biarkan html-to-image memuat <img> non-data,
+              // karena kegagalan createImage(svg) tidak dilindungi onImageErrorHandler.
+              filter: (node) => {
+                if (node instanceof Element && node.tagName === "IMG") {
+                  const s = (node as HTMLImageElement).getAttribute("src") || "";
+                  return s.startsWith("data:");
+                }
+                return true;
+              },
+            });
+          } finally {
+            for (const r of restoreImgs) {
+              if (r.src != null) r.img.setAttribute("src", r.src);
+            }
+          }
         } finally {
           el.classList.remove("pdf-a4-page");
         }
