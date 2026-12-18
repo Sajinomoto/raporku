@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { parseGradeExcel, validateAndMapRows, bulkInsertGrades, downloadTemplate, validateExcelFile, type ExcelGradeRow } from "@/lib/excel-parser";
 import { SCHOOL_PROFILE } from "@/lib/school-profile";
-import { type ReportPeriod, filterGradesByPeriod, getPeriodLabel, getPeriodFileSuffix, BULAN_ID } from "@/lib/report-period";
+import { type ReportPeriod, filterGradesByPeriod, getPeriodLabel, BULAN_ID } from "@/lib/report-period";
 import dynamic from "next/dynamic";
 import { 
   Users, 
@@ -37,8 +37,6 @@ import {
   Download,
   Loader2
 } from "lucide-react";
-import { toPng } from "html-to-image";
-import jsPDF from "jspdf";
 
 // Dynamically import ReactApexChart to prevent SSR window error
 const ReactApexChart = dynamic(() => import("react-apexcharts"), { ssr: false });
@@ -245,7 +243,6 @@ export default function SiswaPage() {
   const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<Siswa | null>(null);
   const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const [downloadSuccessFile, setDownloadSuccessFile] = useState<string | null>(null);
 
   const showToast = (text: string, type: "success" | "error" = "success", duration: number = 3000) => {
     setToast({ text, type });
@@ -259,128 +256,23 @@ export default function SiswaPage() {
 
   const handleDownloadPdf = async (periodOverride?: ReportPeriod) => {
     if (!selectedStudent || !printRef.current) return;
-    const period = periodOverride ?? reportPeriod;
     setIsGeneratingPdf(true);
     setShowDownloadMenu(false);
 
-    // Terapkan periode dulu & tunggu re-render DOM sebelum render PDF
+    // Terapkan periode yang dipilih dulu, lalu tunggu re-render DOM sebelum membuka dialog cetak.
     if (periodOverride) {
       setReportPeriod(periodOverride);
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
-      await new Promise((r) => setTimeout(r, 60));
     }
-
-    // Ukuran A4 (mm) & margin agar output proporsional dan siap cetak
-    const A4_W = 210;
-    const A4_H = 297;
-    const MARGIN = 8;
-    const availW = A4_W - MARGIN * 2;
-    const availH = A4_H - MARGIN * 2;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+    await new Promise((r) => setTimeout(r, 120));
 
     try {
-      const pageElements = Array.from(printRef.current.children) as HTMLElement[];
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
-      });
-
-      for (let i = 0; i < pageElements.length; i++) {
-        const el = pageElements[i];
-
-        // Paksa elemen ber-rasio A4 (794x1123px @96dpi) sesaat, agar gambar tidak distorsi
-        el.classList.add("pdf-a4-page");
-        // Tunggu layout settle (reflow + paint) sebelum render agar tinggi terukur benar
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
-        await new Promise((r) => setTimeout(r, 60));
-
-        let dataUrl: string;
-        try {
-          // Sebelum snapshot: ubah semua <img> di dalam halaman jadi data URL.
-          // Ini mencegah html-to-image memuat ulang gambar (sumber reject(Event) di createImage(svg)).
-          // Gambar yang gagal dikonversi disembunyikan/dihapus dari DOM.
-          const imgEls = Array.from(el.querySelectorAll("img")) as HTMLImageElement[];
-          const restoreImgs: Array<{ img: HTMLImageElement; src: string | null }> = [];
-          for (const img of imgEls) {
-            const src = img.getAttribute("src") || "";
-            if (!src || src.startsWith("data:")) continue;
-            try {
-              const c = document.createElement("canvas");
-              c.width = img.naturalWidth || img.width;
-              c.height = img.naturalHeight || img.height;
-              if (c.width > 0 && c.height > 0) {
-                const ctx = c.getContext("2d");
-                if (ctx) {
-                  ctx.drawImage(img, 0, 0);
-                  const d = c.toDataURL("image/png");
-                  if (d && d !== "data:,") {
-                    restoreImgs.push({ img, src: img.getAttribute("src") });
-                    img.src = d;
-                    continue;
-                  }
-                }
-              }
-            } catch {
-              /* canvas cross-origin/tinted -> fall through */
-            }
-            // Gagal dikonversi -> hapus dari snapshot supaya tidak memicu img onerror.
-            img.remove();
-          }
-
-          try {
-            dataUrl = await toPng(el, {
-              pixelRatio: 2,
-              backgroundColor: "#ffffff",
-              // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
-              height: el.scrollHeight,
-              style: { maxHeight: "none", overflow: "visible" },
-              // Jika ada <img> yang gagal di-embed (CORS/404 dll), jangan batalkan render.
-              onImageErrorHandler: (ev) => {
-                const t = (ev as Event)?.target as HTMLImageElement | null;
-                console.warn("[pdf] img gagal di-embed:", t?.src || t?.currentSrc || "(no src)");
-                return null;
-              },
-              // Jangan pernah biarkan html-to-image memuat <img> non-data,
-              // karena kegagalan createImage(svg) tidak dilindungi onImageErrorHandler.
-              filter: (node) => {
-                if (node instanceof Element && node.tagName === "IMG") {
-                  const s = (node as HTMLImageElement).getAttribute("src") || "";
-                  return s.startsWith("data:");
-                }
-                return true;
-              },
-            });
-          } finally {
-            for (const r of restoreImgs) {
-              if (r.src != null) r.img.setAttribute("src", r.src);
-            }
-          }
-        } finally {
-          el.classList.remove("pdf-a4-page");
-        }
-
-        if (i > 0) {
-          pdf.addPage("a4", "portrait");
-        }
-
-        // Hitung ukuran proporsional (contain) memakai rasio intrinsik gambar
-        const props = pdf.getImageProperties(dataUrl);
-        const ratio = Math.min(availW / props.width, availH / props.height);
-        const drawW = props.width * ratio;
-        const drawH = props.height * ratio;
-        const x = (A4_W - drawW) / 2;
-        const y = (A4_H - drawH) / 2;
-
-        pdf.addImage(dataUrl, "PNG", x, y, drawW, drawH, undefined, "FAST");
-      }
-
-      const suffix = getPeriodFileSuffix(period);
-      const fileName = `${selectedStudent.nama_lengkap.replace(/\s+/g, "_")}-Raporku${suffix ? `-${suffix}` : ""}.pdf`;
-      pdf.save(fileName);
-      setDownloadSuccessFile(fileName);
+      // Unduhan rapor memakai dialog cetak browser (Simpan sebagai PDF).
+      // CSS @media print di halaman ini sudah mengatur 2 halaman A4 (page-break).
+      window.print();
     } catch (err) {
-      console.error("Gagal mendownload PDF:", err);
-      showToast("Gagal mendownload PDF. Silakan coba lagi.", "error");
+      console.error("Gagal membuka dialog cetak:", err);
+      showToast("Gagal membuka dialog cetak rapor. Silakan coba lagi.", "error");
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -4107,32 +3999,6 @@ export default function SiswaPage() {
                 <Download size={14} /> Unduh PDF
               </button>
             </div>
-          </div>
-        </div>
-      )}
-      {/* Modal Sukses Unduh PDF */}
-      {downloadSuccessFile && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 no-print">
-          <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl space-y-5 animate-scale-up relative overflow-hidden border border-zinc-200 text-center">
-            <div className="mx-auto p-3 bg-emerald-50 text-emerald-600 rounded-full w-fit">
-              <CheckCircle2 size={28} />
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="font-black text-zinc-900 text-base">Rapor Sudah Diunduh</h3>
-              <p className="text-xs text-zinc-500 font-medium leading-relaxed">
-                Rapor sudah diunduh, silakan cek daftar download di browser Anda.
-              </p>
-              <div className="bg-zinc-50 border border-zinc-200 rounded-lg px-3 py-2 text-[11px] font-mono font-bold text-strong-blue break-all">
-                {downloadSuccessFile}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDownloadSuccessFile(null)}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-strong-blue hover:bg-[#001D6E] text-white rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95"
-            >
-              Tutup
-            </button>
           </div>
         </div>
       )}
