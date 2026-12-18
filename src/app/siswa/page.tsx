@@ -302,6 +302,12 @@ export default function SiswaPage() {
             // Pastikan tinggi penuh dirender (hindari pemotongan konten bawah)
             height: el.scrollHeight,
             style: { maxHeight: "none", overflow: "visible" },
+            // Jika ada <img> yang gagal di-embed (CORS/404 dll), jangan batalkan render.
+            onImageErrorHandler: (ev) => {
+              const t = (ev as Event)?.target as HTMLImageElement | null;
+              console.warn("[pdf] img gagal di-embed:", t?.src || t?.currentSrc || "(no src)");
+              return null;
+            },
           });
         } finally {
           el.classList.remove("pdf-a4-page");
