@@ -1442,6 +1442,15 @@ export default function SiswaPage() {
         }
       }
     },
+    legend: {
+      show: true,
+      position: "bottom" as const,
+      horizontalAlign: "left" as const,
+      fontSize: "8px",
+      fontWeight: 600,
+      itemMargin: { horizontal: 4, vertical: 1 },
+      markers: { size: 4 },
+    },
     grid: {
       borderColor: "#e2e8f0",
       padding: { top: 0, right: 60, bottom: 0, left: 10 },
