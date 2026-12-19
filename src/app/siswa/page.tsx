@@ -1468,6 +1468,33 @@ export default function SiswaPage() {
   // Chart configuration: Radar Capabilities (aggregated per subject)
   const radarItemCount = hasAggregated ? aggregatedGrades.length : reportGrades.length;
   const radarLabelFontSize = radarItemCount > 6 ? "6px" : radarItemCount > 4 ? "7px" : "8px";
+  // Bagi nama mapel + skor menjadi maksimal 2 baris agar tidak memanjang keluar kartu
+  const wrapRadarLabel = (name: string, score: number): string[] => {
+    const MAX_CHARS = 16;
+    const suffix = `(${score})`;
+    const words = name.trim().split(/\s+/);
+    if (name.length + suffix.length + 1 <= MAX_CHARS) {
+      return [`${name} ${suffix}`];
+    }
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (current && candidate.length > MAX_CHARS) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
+    if (lines.length > 1) {
+      lines[lines.length - 1] = `${lines[lines.length - 1]} ${suffix}`;
+    } else {
+      lines[0] = `${lines[0]} ${suffix}`;
+    }
+    return lines;
+  };
   const radarChartOptions = {
     chart: {
       id: "radar-caps",
@@ -1477,7 +1504,7 @@ export default function SiswaPage() {
     },
     plotOptions: {
       radar: {
-        size: 40,
+        size: 36,
         polygons: {
           strokeColors: "#e2e8f0",
           connectorColors: "#e2e8f0",
@@ -1499,8 +1526,8 @@ export default function SiswaPage() {
     },
     xaxis: {
       categories: hasAggregated
-        ? aggregatedGrades.map(g => `${cleanSubjectName(g.nama_mapel)} (${g.rataRata})`)
-        : reportGrades.map(g => `${cleanSubjectName(g.nama_mapel)} (${g.skor})`),
+        ? aggregatedGrades.map(g => wrapRadarLabel(cleanSubjectName(g.nama_mapel), g.rataRata))
+        : reportGrades.map(g => wrapRadarLabel(cleanSubjectName(g.nama_mapel), g.skor)),
       labels: {
         style: {
           fontWeight: 700,
