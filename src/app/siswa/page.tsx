@@ -1466,6 +1466,8 @@ export default function SiswaPage() {
   ];
 
   // Chart configuration: Radar Capabilities (aggregated per subject)
+  const radarItemCount = hasAggregated ? aggregatedGrades.length : reportGrades.length;
+  const radarLabelFontSize = radarItemCount > 6 ? "6px" : radarItemCount > 4 ? "7px" : "8px";
   const radarChartOptions = {
     chart: {
       id: "radar-caps",
@@ -1475,7 +1477,7 @@ export default function SiswaPage() {
     },
     plotOptions: {
       radar: {
-        size: 45,
+        size: 40,
         polygons: {
           strokeColors: "#e2e8f0",
           connectorColors: "#e2e8f0",
@@ -1497,13 +1499,13 @@ export default function SiswaPage() {
     },
     xaxis: {
       categories: hasAggregated
-        ? aggregatedGrades.map(g => [cleanSubjectName(g.nama_mapel), `(${g.rataRata} - ${getGradePredicate(g.rataRata).letter})`])
-        : reportGrades.map(g => [cleanSubjectName(g.nama_mapel), `(${g.skor} - ${getGradePredicate(g.skor).letter})`]),
+        ? aggregatedGrades.map(g => `${cleanSubjectName(g.nama_mapel)} (${g.rataRata})`)
+        : reportGrades.map(g => `${cleanSubjectName(g.nama_mapel)} (${g.skor})`),
       labels: {
         style: {
           fontWeight: 700,
-          colors: Array(hasAggregated ? aggregatedGrades.length : reportGrades.length).fill("#475569"),
-          fontSize: "8px"
+          colors: Array(radarItemCount).fill("#475569"),
+          fontSize: radarLabelFontSize
         }
       }
     },
@@ -1512,7 +1514,7 @@ export default function SiswaPage() {
     },
     grid: {
       borderColor: "#e2e8f0",
-      padding: { top: 5, right: 10, bottom: 15, left: 10 }
+      padding: { top: 5, right: 35, bottom: 15, left: 35 }
     }
   };
 
